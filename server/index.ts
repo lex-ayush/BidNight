@@ -2,6 +2,7 @@ import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
 import { Server } from 'socket.io';
+import roomApiHandler from '../api/room.js';
 import { RoomManager } from './roomManager.js';
 import type {
   CreateRoomPayload,
@@ -26,6 +27,10 @@ const roomManager = new RoomManager((roomCode, state) => {
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'bidnight' });
+});
+
+app.all('/api/room', (req, res) => {
+  void roomApiHandler(req, res);
 });
 
 // Serve built frontend in production

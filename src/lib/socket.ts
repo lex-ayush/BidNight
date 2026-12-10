@@ -1,32 +1,67 @@
-import { io, type Socket } from 'socket.io-client';
-import type { SocketAck } from '../../shared/types';
+import type { RoomState, SocketAck } from '../../shared/types';
 
-let socket: Socket | null = null;
-
-export function getSocket(): Socket {
-  if (!socket) {
-    socket = io({
-      autoConnect: true,
-      reconnection: true,
-      reconnectionAttempts: 10,
-      reconnectionDelay: 800,
+export async function postRoomAction<T = RoomState>(
+  body: Record<string, unknown>,
+  timeoutMs = 10000,
+): Promise<SocketAck<T>> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch('/api/room', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
     });
+    const text = await res.text();
+    let json: SocketAck<T>;
+    try {
+      json = JSON.parse(text) as SocketAck<T>;
+    } catch {
+      return {
+        ok: false,
+        error: `Unexpected server response (${res.status}).`,
+      };
+    }
+    return json;
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') {
+      return { ok: false, error: 'Request timed out. Please try again.' };
+    }
+    return {
+      ok: false,
+      error: (err as Error).message || 'Network error reaching server.',
+    };
+  } finally {
+    clearTimeout(timer);
   }
-  return socket;
 }
 
-export function emitAck<TReq, TRes = unknown>(
-  event: string,
-  payload?: TReq,
-): Promise<SocketAck<TRes>> {
-  const s = getSocket();
-  return new Promise((resolve) => {
-    if (payload !== undefined) {
-      s.emit(event, payload, (res: SocketAck<TRes>) => resolve(res));
-    } else {
-      s.emit(event, (res: SocketAck<TRes>) => resolve(res));
-    }
-  });
+export async function fetchRoomState(
+  roomCode: string,
+  timeoutMs = 8000,
+): Promise<SocketAck<RoomState>> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(
+      `/api/room?code=${encodeURIComponent(roomCode.toUpperCase())}`,
+      {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal,
+      },
+    );
+    const json = (await res.json()) as SocketAck<RoomState>;
+    return json;
+  } catch (err) {
+    return {
+      ok: false,
+      error: (err as Error).message || 'Failed to sync room state.',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const SESSION_KEY = 'bidnight_session_v1';

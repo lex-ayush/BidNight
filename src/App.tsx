@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type {
   CreateRoomPayload,
   GameConfig,
@@ -11,9 +11,9 @@ import { LobbyView } from './components/LobbyView';
 import { ResultsView } from './components/ResultsView';
 import {
   clearSession,
-  emitAck,
-  getSocket,
+  fetchRoomState,
   loadSession,
+  postRoomAction,
   saveSession,
 } from './lib/socket';
 
@@ -28,28 +28,37 @@ export function App() {
   const inviteCode = urlParams.get('room')?.toUpperCase() || '';
   const saved = loadSession();
 
+  const syncRoom = useCallback(
+    async (code: string, currentPlayerId: string) => {
+      const res = await fetchRoomState(code);
+      if (res.ok && res.data) {
+        const stillInRoom = res.data.players.some((p) => p.id === currentPlayerId);
+        if (!stillInRoom) {
+          clearSession();
+          setRoom(null);
+          setPlayerId(null);
+          setError('You were removed from the room.');
+          return;
+        }
+        setRoom(res.data);
+      }
+    },
+    [],
+  );
+
+  // Attempt auto-reconnect on mount
   useEffect(() => {
-    const socket = getSocket();
-
-    const handleState = (nextState: RoomState) => {
-      setRoom(nextState);
-      setBidError(null);
-    };
-
-    socket.on('room:state', handleState);
-
-    // Attempt auto-reconnect if we have a saved session and no conflicting invite code
     if (saved && (!inviteCode || inviteCode === saved.roomCode)) {
-      emitAck<JoinRoomPayload, { roomCode: string; playerId: string; state: RoomState }>(
-        'room:join',
-        {
+      postRoomAction<{ roomCode: string; playerId: string; state: RoomState }>({
+        action: 'join',
+        payload: {
           roomCode: saved.roomCode,
           playerName: saved.playerName,
           playerAvatar: saved.playerAvatar,
           playerColor: saved.playerColor,
           reconnectPlayerId: saved.playerId,
-        },
-      ).then((res) => {
+        } satisfies JoinRoomPayload,
+      }).then((res) => {
         if (res.ok && res.data) {
           setRoom(res.data.state);
           setPlayerId(res.data.playerId);
@@ -58,19 +67,37 @@ export function App() {
         }
       });
     }
-
-    return () => {
-      socket.off('room:state', handleState);
-    };
   }, []);
+
+  // Poll room state in real time while in a room
+  useEffect(() => {
+    if (!room?.code || !playerId) return;
+
+    const intervalMs =
+      room.phase === 'bidding' || room.phase === 'item_sold'
+        ? 700
+        : room.phase === 'lobby'
+          ? 1400
+          : 3000;
+
+    const id = setInterval(() => {
+      void syncRoom(room.code, playerId);
+    }, intervalMs);
+
+    return () => clearInterval(id);
+  }, [room?.code, room?.phase, playerId, syncRoom]);
 
   const handleCreateRoom = async (payload: CreateRoomPayload) => {
     setLoading(true);
     setError(null);
-    const res = await emitAck<
-      CreateRoomPayload,
-      { roomCode: string; playerId: string; state: RoomState }
-    >('room:create', payload);
+    const res = await postRoomAction<{
+      roomCode: string;
+      playerId: string;
+      state: RoomState;
+    }>({
+      action: 'create',
+      payload,
+    });
     setLoading(false);
 
     if (!res.ok || !res.data) {
@@ -92,10 +119,14 @@ export function App() {
   const handleJoinRoom = async (payload: JoinRoomPayload) => {
     setLoading(true);
     setError(null);
-    const res = await emitAck<
-      JoinRoomPayload,
-      { roomCode: string; playerId: string; state: RoomState }
-    >('room:join', payload);
+    const res = await postRoomAction<{
+      roomCode: string;
+      playerId: string;
+      state: RoomState;
+    }>({
+      action: 'join',
+      payload,
+    });
     setLoading(false);
 
     if (!res.ok || !res.data) {
@@ -114,14 +145,32 @@ export function App() {
     setRoom(res.data.state);
   };
 
+  const runAction = async (
+    action: string,
+    extra: Record<string, unknown> = {},
+    onErr?: (msg: string) => void,
+  ) => {
+    if (!room || !playerId) return;
+    const res = await postRoomAction<RoomState>({
+      action,
+      roomCode: room.code,
+      playerId,
+      ...extra,
+    });
+    if (res.data) {
+      setRoom(res.data);
+    }
+    if (!res.ok) {
+      onErr?.(res.error || 'Action failed.');
+    }
+  };
+
   const handleLeave = () => {
     clearSession();
     setRoom(null);
     setPlayerId(null);
+    setError(null);
     window.history.replaceState({}, '', '/');
-    const socket = getSocket();
-    socket.disconnect();
-    socket.connect();
   };
 
   if (!room || !playerId) {
@@ -145,15 +194,13 @@ export function App() {
         room={room}
         playerId={playerId}
         onUpdateConfig={async (cfg: GameConfig) => {
-          const res = await emitAck('room:update_config', cfg);
-          if (!res.ok) setError(res.error || 'Failed to update config.');
+          await runAction('update_config', { config: cfg }, (m) => setError(m));
         }}
         onStartGame={async () => {
-          const res = await emitAck('game:start');
-          if (!res.ok) setError(res.error || 'Failed to start game.');
+          await runAction('start', {}, (m) => setError(m));
         }}
         onKickPlayer={async (targetId: string) => {
-          await emitAck('room:kick', targetId);
+          await runAction('kick', { targetPlayerId: targetId });
         }}
         onLeave={handleLeave}
       />
@@ -167,23 +214,22 @@ export function App() {
         playerId={playerId}
         onPlaceBid={async (amount: number) => {
           setBidError(null);
-          const res = await emitAck('auction:bid', amount);
-          if (!res.ok) setBidError(res.error || 'Bid rejected.');
+          await runAction('bid', { amount }, (m) => setBidError(m));
         }}
         onNextItem={async () => {
-          await emitAck('auction:next');
+          await runAction('next');
         }}
         onTogglePause={async () => {
-          await emitAck('auction:toggle_pause');
+          await runAction('toggle_pause');
         }}
         onCloseEarly={async () => {
-          await emitAck('auction:close_early');
+          await runAction('close_early');
         }}
         onEndGameEarly={async () => {
-          await emitAck('game:end_early');
+          await runAction('end_early');
         }}
         onUpdateIdentity={async (title: string) => {
-          await emitAck('player:update_identity', title);
+          await runAction('update_identity', { identityTitle: title });
         }}
         bidError={bidError}
       />
@@ -195,7 +241,7 @@ export function App() {
       room={room}
       playerId={playerId}
       onResetToLobby={async () => {
-        await emitAck('room:reset');
+        await runAction('reset');
       }}
       onLeave={handleLeave}
     />

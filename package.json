@@ -12,6 +12,7 @@
     "test": "tsx --test server/__tests__/auction.test.ts"
   },
   "dependencies": {
+    "@upstash/redis": "^1.41.1",
     "express": "^4.21.2",
     "lucide-react": "^0.475.0",
     "nanoid": "^5.1.0",
