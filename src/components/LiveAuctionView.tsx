@@ -12,7 +12,6 @@ import {
   Play,
   Sparkles,
   Trophy,
-  X,
 } from 'lucide-react';
 import type { Player, RoomState } from '../../shared/types';
 import { ItemVisual } from './ItemVisual';
@@ -561,8 +560,8 @@ export function LiveAuctionView({
                 {room.players.map((p) => {
                   const isCurrentLeader = room.highestBidderId === p.id;
                   return (
+                    <div key={p.id}>
                     <div
-                      key={p.id}
                       className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
                         isCurrentLeader
                           ? 'bg-amber-500/10 border-amber-400/40'
@@ -597,13 +596,26 @@ export function LiveAuctionView({
                         </span>
                         <button
                           type="button"
-                          onClick={() => setInspectedPlayer(p)}
+                          onClick={() => setInspectedPlayer(inspectedPlayer?.id === p.id ? null : p)}
                           className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 transition cursor-pointer"
-                          title="Inspect collection"
+                          title={inspectedPlayer?.id === p.id ? 'Hide collection' : 'Show collection'}
+                          aria-expanded={inspectedPlayer?.id === p.id}
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </button>
                       </div>
+                    </div>
+                    {inspectedPlayer?.id === p.id && (
+                      <div className="player-collection-list">
+                        {p.acquiredItems.length === 0 ? <p className="text-xs text-slate-500">No items acquired yet.</p> : p.acquiredItems.map((item, itemIndex) => (
+                          <div key={item.id} className="player-collection-item" style={{ animationDelay: `${itemIndex * 55}ms` }}>
+                            <ItemVisual item={item} size="sm" />
+                            <div className="min-w-0 flex-1"><b>{item.name}</b><small>{item.category}</small></div>
+                            <span className="font-mono text-xs text-emerald-300">${item.purchasePrice}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     </div>
                   );
                 })}
@@ -658,74 +670,6 @@ export function LiveAuctionView({
         </div>
       </div>
 
-      {/* Inspect Other Player Modal */}
-      {inspectedPlayer && (
-        <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setInspectedPlayer(null)}
-        >
-          <div
-            className="bg-[#121324] border border-white/15 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl max-h-[80vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <div className="flex items-center gap-3">
-                <PlayerAvatar
-                  avatar={inspectedPlayer.avatar}
-                  color={inspectedPlayer.color}
-                />
-                <div>
-                  <h3 className="font-bold text-white">
-                    {inspectedPlayer.identityTitle || `${inspectedPlayer.name}'s ${room.config.collectionLabel}`}
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    Remaining: {'$'}
-                    {inspectedPlayer.balance} • {inspectedPlayer.acquiredItems.length} acquired
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInspectedPlayer(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {inspectedPlayer.acquiredItems.length === 0 ? (
-              <p className="text-sm text-slate-400 text-center py-6">
-                No items acquired yet.
-              </p>
-            ) : (
-              <div className="space-y-2.5">
-                {inspectedPlayer.acquiredItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center gap-3 p-3 rounded-xl bg-[#0b0c16] border border-white/10"
-                  >
-                    <ItemVisual item={item} size="sm" />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-sm text-white truncate">
-                          {item.name}
-                        </span>
-                        <span className="text-xs font-mono text-amber-300">
-                          {'$'}
-                          {item.purchasePrice}
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-400 truncate">
-                        {item.category}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

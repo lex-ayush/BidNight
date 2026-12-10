@@ -22,11 +22,6 @@ const EMOJI_PRESETS = [
   '🔥', '❄️', '🧬', '🧠', '⏳', '🎭', '🧭', '🏮', '🐉', '🌟',
 ];
 
-const COLOR_PRESETS = [
-  '#8b5cf6', '#ec4899', '#06b6d4', '#f59e0b',
-  '#10b981', '#3b82f6', '#ef4444', '#14b8a6',
-];
-
 function createBlankItem(index: number): AuctionItem {
   return {
     id: `item-${Date.now()}-${index}`,
@@ -35,7 +30,7 @@ function createBlankItem(index: number): AuctionItem {
     category: 'Special',
     startingBid: 50,
     emoji: EMOJI_PRESETS[index % EMOJI_PRESETS.length],
-    accentColor: COLOR_PRESETS[index % COLOR_PRESETS.length],
+    accentColor: '#57ffd0',
     attributes: [{ label: 'Rarity', value: 'Rare' }],
   };
 }
@@ -119,6 +114,42 @@ export function CustomGameEditor({
     });
   };
 
+  const handleImageFile = async (event: React.ChangeEvent<HTMLInputElement>, itemIdx: number) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setError('Choose an image file.');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setError('Choose an image smaller than 8 MB.');
+      return;
+    }
+
+    try {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      const compressed = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image could not be processed.')), 'image/webp', 0.82);
+      });
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') updateItem(itemIdx, { imageUrl: reader.result });
+      };
+      reader.onerror = () => setError('Could not read that image.');
+      reader.readAsDataURL(compressed);
+      setError(null);
+    } catch {
+      setError('Could not open that image. Try another file.');
+    }
+  };
+
   const removeAttribute = (itemIdx: number, attrIdx: number) => {
     const item = config.items[itemIdx];
     updateItem(itemIdx, {
@@ -152,6 +183,7 @@ export function CustomGameEditor({
       currencySymbol: '$',
       items: config.items.map((it) => ({
         ...it,
+        accentColor: '#57ffd0',
         name: it.name.trim(),
         description: it.description.trim(),
         category: it.category.trim() || 'Item',
@@ -447,7 +479,7 @@ export function CustomGameEditor({
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold uppercase text-slate-400 mb-1">
                     Starting Bid ({'$'})
@@ -494,45 +526,12 @@ export function CustomGameEditor({
                     </div>
                   </div>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-semibold uppercase text-slate-400 mb-1">
-                    Accent Color
-                  </label>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {COLOR_PRESETS.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() =>
-                          updateItem(editingIndex, { accentColor: c })
-                        }
-                        className={`w-6 h-6 rounded-full cursor-pointer transition ${
-                          activeItem.accentColor === c
-                            ? 'ring-2 ring-white scale-110'
-                            : 'opacity-70 hover:opacity-100'
-                        }`}
-                        style={{ backgroundColor: c }}
-                      />
-                    ))}
-                  </div>
-                </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-semibold uppercase text-slate-400 mb-1">
-                  Image URL (optional — overrides emoji)
-                </label>
-                <input
-                  type="url"
-                  value={activeItem.imageUrl || ''}
-                  onChange={(e) =>
-                    updateItem(editingIndex, {
-                      imageUrl: e.target.value || undefined,
-                    })
-                  }
-                  placeholder="https://..."
-                  className="w-full bg-[#14162b] border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white"
-                />
+              <div className="image-picker-row">
+                <div><label className="block text-[11px] font-semibold uppercase text-slate-400 mb-1">Item image <span className="normal-case tracking-normal">· optional, overrides emoji</span></label><p className="text-xs text-slate-500">Choose an image from this device.</p></div>
+                <label className="image-picker-button">{activeItem.imageUrl ? 'Change image' : 'Choose image'}<input type="file" accept="image/*" onChange={(e) => void handleImageFile(e, editingIndex)} /></label>
+                {activeItem.imageUrl && <button type="button" className="image-remove" onClick={() => updateItem(editingIndex, { imageUrl: undefined })}>Remove</button>}
               </div>
 
               {/* Attributes */}

@@ -356,11 +356,11 @@ export function placeBidState(
     room.bidHistory.length = 25;
   }
 
-  let extended = false;
   const now = Date.now();
-  if (room.endsAt && room.endsAt - now < room.config.antiSnipeSec * 1000) {
-    room.endsAt = now + room.config.antiSnipeSec * 1000;
-    extended = true;
+  const antiSnipeMs = Math.max(0, Math.floor(room.config.antiSnipeSec)) * 1000;
+  const shouldExtend = antiSnipeMs > 0 && room.endsAt !== null && room.endsAt - now <= antiSnipeMs;
+  if (shouldExtend) {
+    room.endsAt = now + antiSnipeMs;
   }
 
   addActivity(
@@ -369,7 +369,7 @@ export function placeBidState(
     `${player.name} bid ${room.config.currencySymbol}${cleanAmount} on ${item.name}`,
     player.color,
   );
-  return { ok: true, extended };
+  return { ok: true, extended: shouldExtend };
 }
 
 export function nextItemState(

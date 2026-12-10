@@ -61,6 +61,12 @@ export class RoomManager {
 
     const delay = Math.max(0, room.endsAt - Date.now());
     const timer = setTimeout(() => {
+      if (room.phase !== 'bidding' || room.paused) return;
+      if (room.endsAt === null) return;
+      if (room.endsAt > Date.now()) {
+        this.scheduleAuctionClose(room);
+        return;
+      }
       this.closeCurrentAuction(room.code);
     }, delay);
     this.timers.set(room.code, timer);
@@ -358,8 +364,9 @@ export class RoomManager {
 
     // Anti-snipe extension
     const now = Date.now();
-    if (room.endsAt && room.endsAt - now < room.config.antiSnipeSec * 1000) {
-      room.endsAt = now + room.config.antiSnipeSec * 1000;
+    const antiSnipeMs = Math.max(0, Math.floor(room.config.antiSnipeSec)) * 1000;
+    if (antiSnipeMs > 0 && room.endsAt !== null && room.endsAt - now <= antiSnipeMs) {
+      room.endsAt = now + antiSnipeMs;
       this.scheduleAuctionClose(room);
     }
 
