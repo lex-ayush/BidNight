@@ -1,0 +1,732 @@
+import { useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Crown,
+  Eye,
+  FastForward,
+  Flag,
+  Gavel,
+  Pause,
+  Play,
+  Sparkles,
+  Trophy,
+  X,
+} from 'lucide-react';
+import type { Player, RoomState } from '../../shared/types';
+import { ItemVisual } from './ItemVisual';
+import { PlayerAvatar } from './PlayerAvatar';
+
+interface LiveAuctionViewProps {
+  room: RoomState;
+  playerId: string;
+  onPlaceBid: (amount: number) => Promise<void>;
+  onNextItem: () => Promise<void>;
+  onTogglePause: () => Promise<void>;
+  onCloseEarly: () => Promise<void>;
+  onEndGameEarly: () => Promise<void>;
+  onUpdateIdentity: (title: string) => Promise<void>;
+  bidError: string | null;
+}
+
+export function LiveAuctionView({
+  room,
+  playerId,
+  onPlaceBid,
+  onNextItem,
+  onTogglePause,
+  onCloseEarly,
+  onEndGameEarly,
+  onUpdateIdentity,
+  bidError,
+}: LiveAuctionViewProps) {
+  const [now, setNow] = useState(() => Date.now());
+  const [customBid, setCustomBid] = useState<string>('');
+  const [activeTab, setActiveTab] = useState<'collection' | 'players' | 'feed'>('collection');
+  const [inspectedPlayer, setInspectedPlayer] = useState<Player | null>(null);
+  const [heroTitleInput, setHeroTitleInput] = useState('');
+  const [editingHeroTitle, setEditingHeroTitle] = useState(false);
+
+  const currentItem = room.config.items[room.currentItemIndex];
+  const me = room.players.find((p) => p.id === playerId)!;
+  const isHost = room.hostId === playerId;
+  const highestBidder = room.highestBidderId
+    ? room.players.find((p) => p.id === room.highestBidderId)
+    : null;
+
+  const minRequiredBid =
+    room.currentBid === null
+      ? currentItem.startingBid
+      : room.currentBid + room.config.minBidIncrement;
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(id);
+  }, []);
+
+  // Reset custom bid input when lot or current bid changes
+  useEffect(() => {
+    setCustomBid(String(minRequiredBid));
+  }, [room.currentItemIndex, minRequiredBid]);
+
+  const remainingMs = room.paused
+    ? room.remainingPausedMs ?? 0
+    : room.endsAt
+      ? Math.max(0, room.endsAt - now)
+      : 0;
+  const remainingSec = Math.ceil(remainingMs / 1000);
+  const totalMs = room.config.auctionDurationSec * 1000;
+  const progressPct = Math.min(100, Math.max(0, (remainingMs / totalMs) * 100));
+
+  const isUrgent = room.phase === 'bidding' && !room.paused && remainingSec <= 5;
+  const isLeading = room.highestBidderId === playerId;
+  const canAffordMin = me.balance >= minRequiredBid;
+
+  const handleQuickBid = async (amount: number) => {
+    await onPlaceBid(amount);
+  };
+
+  const handleCustomSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = Number(customBid);
+    if (!Number.isFinite(val)) return;
+    await onPlaceBid(val);
+  };
+
+  const isLastLot = room.currentItemIndex + 1 >= room.config.items.length;
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+      {/* Top Status Bar */}
+      <header className="flex flex-wrap items-center justify-between gap-3 bg-[#121324] border border-white/10 rounded-2xl px-4 py-3 shadow-lg">
+        <div className="flex items-center gap-3">
+          <span className="px-2.5 py-1 rounded-lg bg-violet-500/20 border border-violet-500/40 font-mono text-xs font-bold text-violet-200">
+            {room.code}
+          </span>
+          <div>
+            <div className="text-sm font-bold font-display text-white">
+              {room.config.title}
+            </div>
+            <div className="text-xs text-slate-400">
+              Lot {room.currentItemIndex + 1} of {room.config.items.length}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 flex-wrap">
+          {/* Player Balance Pill */}
+          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35">
+            <span className="text-xs text-emerald-200 font-medium">Balance:</span>
+            <span className="text-sm font-mono font-bold text-emerald-300">
+              {room.config.currencySymbol}
+              {me.balance}
+            </span>
+          </div>
+
+          {isHost && (
+            <div className="flex items-center gap-1.5">
+              {room.phase === 'bidding' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={onTogglePause}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/5 hover:bg-white/15 border border-white/10 text-slate-200 transition cursor-pointer"
+                  >
+                    {room.paused ? (
+                      <>
+                        <Play className="w-3.5 h-3.5 text-emerald-400" />
+                        Resume
+                      </>
+                    ) : (
+                      <>
+                        <Pause className="w-3.5 h-3.5 text-amber-400" />
+                        Pause
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onCloseEarly}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-200 transition cursor-pointer"
+                    title="Conclude this lot immediately"
+                  >
+                    <FastForward className="w-3.5 h-3.5" />
+                    Close Lot
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={onEndGameEarly}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 transition cursor-pointer"
+              >
+                <Flag className="w-3.5 h-3.5" />
+                End Game
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* Main Split Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Left/Center: Live Auction Stage */}
+        <div className="lg:col-span-7 space-y-5">
+          {/* Item Spotlight Card */}
+          <div className="relative bg-gradient-to-br from-[#16172e] to-[#0f101f] border border-white/15 rounded-2xl p-5 sm:p-6 shadow-2xl overflow-hidden">
+            {/* Timer Bar */}
+            {room.phase === 'bidding' && (
+              <div className="mb-5 space-y-2">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span className="inline-flex items-center gap-1.5 text-slate-300">
+                    <Clock className={`w-4 h-4 ${isUrgent ? 'text-red-400 animate-pulse' : 'text-cyan-400'}`} />
+                    {room.paused ? 'PAUSED' : 'Time Remaining'}
+                  </span>
+                  <span
+                    className={`font-mono text-base font-bold ${
+                      room.paused
+                        ? 'text-amber-300'
+                        : isUrgent
+                          ? 'text-red-400 animate-pulse'
+                          : 'text-white'
+                    }`}
+                  >
+                    {remainingSec}s
+                  </span>
+                </div>
+                <div className="h-2.5 w-full bg-slate-900 rounded-full overflow-hidden border border-white/10">
+                  <div
+                    className={`h-full transition-all duration-100 rounded-full ${
+                      room.paused
+                        ? 'bg-amber-400'
+                        : isUrgent
+                          ? 'bg-gradient-to-r from-red-500 to-rose-400'
+                          : 'bg-gradient-to-r from-violet-500 via-pink-500 to-cyan-400'
+                    }`}
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Item Header & Details */}
+            <div className="flex flex-col sm:flex-row gap-5 items-start">
+              <ItemVisual item={currentItem} size="lg" />
+              <div className="flex-1 space-y-2.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30">
+                    {currentItem.category}
+                  </span>
+                  <span className="text-xs text-slate-400">
+                    Opening Bid: {room.config.currencySymbol}
+                    {currentItem.startingBid}
+                  </span>
+                </div>
+                <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-white">
+                  {currentItem.name}
+                </h2>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  {currentItem.description}
+                </p>
+
+                {currentItem.attributes.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {currentItem.attributes.map((attr, idx) => (
+                      <div
+                        key={idx}
+                        className="px-2.5 py-1 rounded-lg bg-[#090a14] border border-white/10 text-xs"
+                      >
+                        <span className="text-slate-400">{attr.label}: </span>
+                        <span className="font-semibold text-white">{attr.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Current Bid & Highest Bidder */}
+            <div className="mt-6 pt-5 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="bg-[#0a0b15] border border-white/10 rounded-xl p-4">
+                <div className="text-xs uppercase tracking-wider text-slate-400 font-semibold">
+                  {room.currentBid !== null ? 'Current Highest Bid' : 'Starting Bid'}
+                </div>
+                <div className="text-3xl font-mono font-extrabold text-amber-300 mt-1">
+                  {room.config.currencySymbol}
+                  {room.currentBid !== null ? room.currentBid : currentItem.startingBid}
+                </div>
+              </div>
+
+              <div
+                className={`border rounded-xl p-4 flex items-center gap-3 transition ${
+                  isLeading
+                    ? 'bg-emerald-500/15 border-emerald-500/50'
+                    : 'bg-[#0a0b15] border-white/10'
+                }`}
+              >
+                {highestBidder ? (
+                  <>
+                    <PlayerAvatar
+                      avatar={highestBidder.avatar}
+                      color={highestBidder.color}
+                      isLeader
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs uppercase tracking-wider text-slate-400 font-semibold">
+                        Highest Bidder
+                      </div>
+                      <div className="font-bold text-base text-white truncate flex items-center gap-1.5">
+                        {highestBidder.name}
+                        {isLeading && (
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-300 font-bold">
+                            YOU LEAD
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-sm text-slate-400">
+                    No bids yet — be the first to open!
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Bidding Controls OR Sold Summary */}
+            {room.phase === 'bidding' ? (
+              <div className="mt-5 space-y-3">
+                {bidError && (
+                  <div className="bg-red-500/15 border border-red-500/40 text-red-200 px-3.5 py-2 rounded-xl text-xs">
+                    {bidError}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { label: `Bid ${room.config.currencySymbol}${minRequiredBid}`, amount: minRequiredBid },
+                    { label: `+25 (${room.config.currencySymbol}${minRequiredBid + 25})`, amount: minRequiredBid + 25 },
+                    { label: `+50 (${room.config.currencySymbol}${minRequiredBid + 50})`, amount: minRequiredBid + 50 },
+                    { label: `+100 (${room.config.currencySymbol}${minRequiredBid + 100})`, amount: minRequiredBid + 100 },
+                  ].map((btn) => {
+                    const disabled =
+                      room.paused || isLeading || me.balance < btn.amount;
+                    return (
+                      <button
+                        key={btn.label}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => handleQuickBid(btn.amount)}
+                        className="flex-1 min-w-[110px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold bg-violet-600/25 hover:bg-violet-600/45 border border-violet-500/40 text-violet-100 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                      >
+                        {btn.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <form onSubmit={handleCustomSubmit} className="flex gap-2.5">
+                  <div className="relative flex-1">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">
+                      {room.config.currencySymbol}
+                    </span>
+                    <input
+                      type="number"
+                      min={minRequiredBid}
+                      max={me.balance}
+                      value={customBid}
+                      onChange={(e) => setCustomBid(e.target.value)}
+                      className="w-full bg-[#090a14] border border-white/15 rounded-xl pl-9 pr-4 py-3 text-base font-mono font-bold text-white focus:outline-none focus:border-pink-500"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={room.paused || isLeading || !canAffordMin}
+                    className="px-6 py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-violet-600 to-pink-600 hover:from-violet-500 hover:to-pink-500 text-white shadow-lg shadow-pink-600/25 transition inline-flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <Gavel className="w-4 h-4" />
+                    {isLeading ? 'Leading' : 'Place Bid'}
+                  </button>
+                </form>
+              </div>
+            ) : (
+              /* Item Sold / Unsold Banner */
+              room.soldSummary && (
+                <div className="mt-6 bg-[#0a0b16] border border-amber-400/40 rounded-2xl p-5 text-center space-y-4">
+                  {room.soldSummary.unsold ? (
+                    <>
+                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-500/20 text-slate-300 text-xs font-bold uppercase">
+                        Lot Unsold
+                      </div>
+                      <p className="text-sm text-slate-300">
+                        Nobody placed a bid on <span className="font-bold text-white">{room.soldSummary.item.name}</span>.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold uppercase tracking-wider">
+                        <CheckCircle2 className="w-4 h-4" />
+                        SOLD!
+                      </div>
+                      <div className="flex items-center justify-center gap-3">
+                        <span className="text-3xl">{room.soldSummary.winnerAvatar}</span>
+                        <div className="text-left">
+                          <div className="text-lg font-extrabold font-display text-white">
+                            {room.soldSummary.winnerName} acquired {room.soldSummary.item.name}
+                          </div>
+                          <div className="text-sm font-mono text-amber-300 font-bold">
+                            Winning Bid: {room.config.currencySymbol}
+                            {room.soldSummary.price}
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {isHost ? (
+                    <button
+                      type="button"
+                      onClick={onNextItem}
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-violet-600 to-pink-600 hover:brightness-110 text-white shadow-lg transition cursor-pointer"
+                    >
+                      {isLastLot ? (
+                        <>
+                          <Trophy className="w-4 h-4" />
+                          View Final Overview
+                        </>
+                      ) : (
+                        <>
+                          Next Lot ({room.currentItemIndex + 2}/{room.config.items.length})
+                          <ArrowRight className="w-4 h-4" />
+                        </>
+                      )}
+                    </button>
+                  ) : (
+                    <p className="text-xs text-slate-400">
+                      Waiting for host to present the next lot...
+                    </p>
+                  )}
+                </div>
+              )
+            )}
+          </div>
+        </div>
+
+        {/* Right Column: Tabs for My Collection, Players, Live Feed */}
+        <div className="lg:col-span-5 bg-[#121324] border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col h-[600px] shadow-xl">
+          <div className="grid grid-cols-3 gap-1.5 bg-[#090a14] p-1 rounded-xl border border-white/10 mb-4">
+            <button
+              type="button"
+              onClick={() => setActiveTab('collection')}
+              className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                activeTab === 'collection'
+                  ? 'bg-violet-600 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              My {room.config.mode === 'superhero' ? 'Hero' : 'Collection'} ({me.acquiredItems.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('players')}
+              className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                activeTab === 'players'
+                  ? 'bg-violet-600 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Players ({room.players.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('feed')}
+              className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                activeTab === 'feed'
+                  ? 'bg-violet-600 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Live Bids ({room.bidHistory.length})
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto pr-1 space-y-3">
+            {activeTab === 'collection' && (
+              <div className="space-y-4">
+                <div className="bg-[#0b0c16] border border-white/10 rounded-xl p-3.5 flex items-center justify-between">
+                  <div>
+                    <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                      {room.config.collectionLabel}
+                    </div>
+                    {editingHeroTitle ? (
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          await onUpdateIdentity(heroTitleInput);
+                          setEditingHeroTitle(false);
+                        }}
+                        className="flex items-center gap-2 mt-1"
+                      >
+                        <input
+                          type="text"
+                          value={heroTitleInput}
+                          onChange={(e) => setHeroTitleInput(e.target.value)}
+                          placeholder="Name your creation..."
+                          className="bg-[#14162b] border border-violet-500/50 rounded-lg px-2.5 py-1 text-xs text-white"
+                          autoFocus
+                        />
+                        <button
+                          type="submit"
+                          className="text-xs font-bold text-emerald-400 cursor-pointer"
+                        >
+                          Save
+                        </button>
+                      </form>
+                    ) : (
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <span className="font-bold text-white text-sm">
+                          {me.identityTitle ||
+                            (room.config.mode === 'superhero'
+                              ? `${me.name}'s Superhero`
+                              : `${me.name}'s Collection`)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHeroTitleInput(me.identityTitle || '');
+                            setEditingHeroTitle(true);
+                          }}
+                          className="text-[11px] text-violet-400 hover:text-violet-300 cursor-pointer"
+                        >
+                          Rename
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[11px] text-slate-400">Spent</div>
+                    <div className="text-sm font-mono font-bold text-amber-300">
+                      {room.config.currencySymbol}
+                      {me.startingBalance - me.balance}
+                    </div>
+                  </div>
+                </div>
+
+                {me.acquiredItems.length === 0 ? (
+                  <div className="text-center py-12 px-4 text-slate-400 text-sm">
+                    <Sparkles className="w-8 h-8 text-slate-600 mx-auto mb-2" />
+                    You haven&apos;t acquired any items yet. Win an auction to start building your {room.config.collectionLabel.toLowerCase()}!
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {me.acquiredItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-start gap-3 p-3 rounded-xl bg-[#0b0c16] border border-white/10"
+                      >
+                        <ItemVisual item={item} size="sm" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-sm text-white truncate">
+                              {item.name}
+                            </span>
+                            <span className="text-xs font-mono text-amber-300 shrink-0">
+                              {room.config.currencySymbol}
+                              {item.purchasePrice}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-400 line-clamp-2 mt-0.5">
+                            {item.description}
+                          </div>
+                          <div className="flex flex-wrap gap-1 mt-1.5">
+                            {item.attributes.map((a, i) => (
+                              <span
+                                key={i}
+                                className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-slate-300"
+                              >
+                                {a.label}: {a.value}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'players' && (
+              <div className="space-y-2.5">
+                {room.players.map((p) => {
+                  const isCurrentLeader = room.highestBidderId === p.id;
+                  return (
+                    <div
+                      key={p.id}
+                      className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
+                        isCurrentLeader
+                          ? 'bg-amber-500/10 border-amber-400/40'
+                          : 'bg-[#0b0c16] border-white/10'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <PlayerAvatar
+                          avatar={p.avatar}
+                          color={p.color}
+                          size="sm"
+                          isConnected={p.isConnected}
+                          isLeader={isCurrentLeader}
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-semibold text-sm text-white truncate">
+                              {p.name}
+                            </span>
+                            {p.isHost && <Crown className="w-3 h-3 text-amber-400" />}
+                          </div>
+                          <div className="text-xs text-slate-400">
+                            {p.acquiredItems.length} item{p.acquiredItems.length === 1 ? '' : 's'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2.5">
+                        <span className="font-mono text-sm font-bold text-emerald-300">
+                          {room.config.currencySymbol}
+                          {p.balance}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setInspectedPlayer(p)}
+                          className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 transition cursor-pointer"
+                          title="Inspect collection"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {activeTab === 'feed' && (
+              <div className="space-y-2">
+                {room.bidHistory.length === 0 ? (
+                  <div className="text-center py-10 text-slate-500 text-sm">
+                    No bids placed on this lot yet.
+                  </div>
+                ) : (
+                  room.bidHistory.map((b, idx) => (
+                    <div
+                      key={b.id}
+                      className={`flex items-center justify-between p-2.5 rounded-xl border ${
+                        idx === 0
+                          ? 'bg-violet-500/15 border-violet-500/40'
+                          : 'bg-[#0b0c16] border-white/10'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-lg">{b.playerAvatar}</span>
+                        <span className="text-sm font-semibold text-white">
+                          {b.playerName}
+                        </span>
+                      </div>
+                      <span className="font-mono text-sm font-bold text-amber-300">
+                        {room.config.currencySymbol}
+                        {b.amount}
+                      </span>
+                    </div>
+                  ))
+                )}
+
+                <div className="pt-3 border-t border-white/10">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+                    Room Activity
+                  </div>
+                  <div className="space-y-1.5">
+                    {room.activity.slice(0, 12).map((ev) => (
+                      <div key={ev.id} className="text-xs text-slate-400">
+                        • {ev.message}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Inspect Other Player Modal */}
+      {inspectedPlayer && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setInspectedPlayer(null)}
+        >
+          <div
+            className="bg-[#121324] border border-white/15 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl max-h-[80vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-3">
+                <PlayerAvatar
+                  avatar={inspectedPlayer.avatar}
+                  color={inspectedPlayer.color}
+                />
+                <div>
+                  <h3 className="font-bold text-white">
+                    {inspectedPlayer.identityTitle || `${inspectedPlayer.name}'s ${room.config.collectionLabel}`}
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Remaining: {room.config.currencySymbol}
+                    {inspectedPlayer.balance} • {inspectedPlayer.acquiredItems.length} acquired
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectedPlayer(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {inspectedPlayer.acquiredItems.length === 0 ? (
+              <p className="text-sm text-slate-400 text-center py-6">
+                No items acquired yet.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {inspectedPlayer.acquiredItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center gap-3 p-3 rounded-xl bg-[#0b0c16] border border-white/10"
+                  >
+                    <ItemVisual item={item} size="sm" />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-sm text-white truncate">
+                          {item.name}
+                        </span>
+                        <span className="text-xs font-mono text-amber-300">
+                          {room.config.currencySymbol}
+                          {item.purchasePrice}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-400 truncate">
+                        {item.category}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
