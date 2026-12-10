@@ -18,4 +18,4 @@ No registration. No advertisements. No paywall. Just create or join a room.
 
 ## How a game night flows
 
-Create a room with the Superhero template or a custom auction, invite friends, and start bidding. The host presents each lot in turn. Players use their shared virtual budgets to compete, and BidNight records the winning bid and adds the item to that player’s collection. At the end, everyone can see the completed results.
+Create a room with the Superhero template (more templates coming soon) or a custom auction, invite friends, and start bidding. The host presents each lot in turn. Players use their shared virtual budgets to compete, and BidNight records the winning bid and adds the item to that player’s collection. At the end, everyone can see the completed results.
