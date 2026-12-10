@@ -132,7 +132,7 @@ export function LobbyView({
               Players in Room ({room.players.length})
             </h2>
             <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold">
-              Start: {room.config.currencySymbol}
+              Start: {'$'}
               {room.config.startingCurrency}
             </span>
           </div>
@@ -180,7 +180,7 @@ export function LobbyView({
 
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-mono text-slate-300">
-                    {room.config.currencySymbol}
+                    {'$'}
                     {p.balance}
                   </span>
                   {isHost && !p.isHost && (
@@ -242,10 +242,10 @@ export function LobbyView({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-[#0b0c16] border border-white/10 rounded-xl p-3">
               <div className="text-[11px] text-slate-400 uppercase font-semibold">
-                Starting {room.config.currencyName}
+                Starting balance
               </div>
               <div className="text-lg font-bold text-amber-300 mt-0.5">
-                {room.config.currencySymbol}
+                {'$'}
                 {room.config.startingCurrency}
               </div>
             </div>
@@ -270,7 +270,7 @@ export function LobbyView({
                 Min Increment
               </div>
               <div className="text-lg font-bold text-violet-300 mt-0.5">
-                {room.config.currencySymbol}
+                {'$'}
                 {room.config.minBidIncrement}
               </div>
             </div>
@@ -300,7 +300,7 @@ export function LobbyView({
                       <span>{item.category}</span>
                       <span>•</span>
                       <span className="text-amber-300">
-                        Min {room.config.currencySymbol}
+                        Min {'$'}
                         {item.startingBid}
                       </span>
                     </div>

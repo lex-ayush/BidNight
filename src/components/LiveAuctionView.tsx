@@ -119,7 +119,7 @@ export function LiveAuctionView({
           <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35">
             <span className="text-xs text-emerald-200 font-medium">Balance:</span>
             <span className="text-sm font-mono font-bold text-emerald-300">
-              {room.config.currencySymbol}
+              {'$'}
               {me.balance}
             </span>
           </div>
@@ -219,29 +219,28 @@ export function LiveAuctionView({
                     {currentItem.category}
                   </span>
                   <span className="text-xs text-slate-400">
-                    Opening Bid: {room.config.currencySymbol}
+                    Opening Bid: {'$'}
                     {currentItem.startingBid}
                   </span>
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-white">
                   {currentItem.name}
                 </h2>
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  {currentItem.description}
-                </p>
-
-                {currentItem.attributes.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {currentItem.attributes.map((attr, idx) => (
-                      <div
-                        key={idx}
-                        className="px-2.5 py-1 rounded-lg bg-[#090a14] border border-white/10 text-xs"
-                      >
-                        <span className="text-slate-400">{attr.label}: </span>
-                        <span className="font-semibold text-white">{attr.value}</span>
+                {(currentItem.description || currentItem.attributes.length > 0) && (
+                  <details className="item-details">
+                    <summary>Item details</summary>
+                    {currentItem.description && <p>{currentItem.description}</p>}
+                    {currentItem.attributes.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {currentItem.attributes.map((attr, idx) => (
+                          <div key={idx} className="px-2.5 py-1 rounded-lg bg-[#090a14] border border-white/10 text-xs">
+                            <span className="text-slate-400">{attr.label}: </span>
+                            <span className="font-semibold text-white">{attr.value}</span>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
+                    )}
+                  </details>
                 )}
               </div>
             </div>
@@ -253,7 +252,7 @@ export function LiveAuctionView({
                   {room.currentBid !== null ? 'Current Highest Bid' : 'Starting Bid'}
                 </div>
                 <div className="text-3xl font-mono font-extrabold text-amber-300 mt-1">
-                  {room.config.currencySymbol}
+                  {'$'}
                   {room.currentBid !== null ? room.currentBid : currentItem.startingBid}
                 </div>
               </div>
@@ -305,10 +304,10 @@ export function LiveAuctionView({
 
                 <div className="flex flex-wrap gap-2">
                   {[
-                    { label: `Bid ${room.config.currencySymbol}${minRequiredBid}`, amount: minRequiredBid },
-                    { label: `+25 (${room.config.currencySymbol}${minRequiredBid + 25})`, amount: minRequiredBid + 25 },
-                    { label: `+50 (${room.config.currencySymbol}${minRequiredBid + 50})`, amount: minRequiredBid + 50 },
-                    { label: `+100 (${room.config.currencySymbol}${minRequiredBid + 100})`, amount: minRequiredBid + 100 },
+                    { label: `Bid ${'$'}${minRequiredBid}`, amount: minRequiredBid },
+                    { label: `+25 (${'$'}${minRequiredBid + 25})`, amount: minRequiredBid + 25 },
+                    { label: `+50 (${'$'}${minRequiredBid + 50})`, amount: minRequiredBid + 50 },
+                    { label: `+100 (${'$'}${minRequiredBid + 100})`, amount: minRequiredBid + 100 },
                   ].map((btn) => {
                     const disabled =
                       room.paused || isLeading || me.balance < btn.amount;
@@ -329,7 +328,7 @@ export function LiveAuctionView({
                 <form onSubmit={handleCustomSubmit} className="flex gap-2.5">
                   <div className="relative flex-1">
                     <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">
-                      {room.config.currencySymbol}
+                      {'$'}
                     </span>
                     <input
                       type="number"
@@ -376,7 +375,7 @@ export function LiveAuctionView({
                             {room.soldSummary.winnerName} acquired {room.soldSummary.item.name}
                           </div>
                           <div className="text-sm font-mono text-amber-300 font-bold">
-                            Winning Bid: {room.config.currencySymbol}
+                            Winning Bid: {'$'}
                             {room.soldSummary.price}
                           </div>
                         </div>
@@ -507,7 +506,7 @@ export function LiveAuctionView({
                   <div className="text-right">
                     <div className="text-[11px] text-slate-400">Spent</div>
                     <div className="text-sm font-mono font-bold text-amber-300">
-                      {room.config.currencySymbol}
+                      {'$'}
                       {me.startingBalance - me.balance}
                     </div>
                   </div>
@@ -532,7 +531,7 @@ export function LiveAuctionView({
                               {item.name}
                             </span>
                             <span className="text-xs font-mono text-amber-300 shrink-0">
-                              {room.config.currencySymbol}
+                              {'$'}
                               {item.purchasePrice}
                             </span>
                           </div>
@@ -593,7 +592,7 @@ export function LiveAuctionView({
 
                       <div className="flex items-center gap-2.5">
                         <span className="font-mono text-sm font-bold text-emerald-300">
-                          {room.config.currencySymbol}
+                          {'$'}
                           {p.balance}
                         </span>
                         <button
@@ -634,7 +633,7 @@ export function LiveAuctionView({
                         </span>
                       </div>
                       <span className="font-mono text-sm font-bold text-amber-300">
-                        {room.config.currencySymbol}
+                        {'$'}
                         {b.amount}
                       </span>
                     </div>
@@ -680,7 +679,7 @@ export function LiveAuctionView({
                     {inspectedPlayer.identityTitle || `${inspectedPlayer.name}'s ${room.config.collectionLabel}`}
                   </h3>
                   <p className="text-xs text-slate-400">
-                    Remaining: {room.config.currencySymbol}
+                    Remaining: {'$'}
                     {inspectedPlayer.balance} • {inspectedPlayer.acquiredItems.length} acquired
                   </p>
                 </div>
@@ -712,7 +711,7 @@ export function LiveAuctionView({
                           {item.name}
                         </span>
                         <span className="text-xs font-mono text-amber-300">
-                          {room.config.currencySymbol}
+                          {'$'}
                           {item.purchasePrice}
                         </span>
                       </div>

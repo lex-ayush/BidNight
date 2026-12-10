@@ -148,8 +148,8 @@ export function CustomGameEditor({
       description: config.description.trim() || 'A custom multiplayer auction game.',
       themeContext: config.themeContext.trim(),
       collectionLabel: config.collectionLabel.trim() || 'Collection',
-      currencyName: config.currencyName.trim() || 'Coins',
-      currencySymbol: config.currencySymbol.trim() || '🪙',
+      currencyName: 'Dollars',
+      currencySymbol: '$',
       items: config.items.map((it) => ({
         ...it,
         name: it.name.trim(),
@@ -180,7 +180,7 @@ export function CustomGameEditor({
               : 'Custom Auction Game Studio'}
           </h2>
           <p className="text-sm text-slate-400 mt-0.5">
-            Define the theme, currency, auction rules, and every item up for bid.
+            Shape the theme, auction pace, and items up for bid.
           </p>
         </div>
         <button
@@ -251,33 +251,6 @@ export function CustomGameEditor({
 
       {/* Economy & Timer Settings */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 bg-[#0c0d18] p-4 rounded-xl border border-white/10">
-        <div>
-          <label className="block text-[11px] font-semibold uppercase text-slate-400 mb-1">
-            Currency Name
-          </label>
-          <input
-            type="text"
-            value={config.currencyName}
-            onChange={(e) =>
-              setConfig({ ...config, currencyName: e.target.value })
-            }
-            className="w-full bg-[#14162b] border border-white/10 rounded-lg px-2.5 py-1.5 text-sm text-white"
-          />
-        </div>
-        <div>
-          <label className="block text-[11px] font-semibold uppercase text-slate-400 mb-1">
-            Symbol
-          </label>
-          <input
-            type="text"
-            maxLength={3}
-            value={config.currencySymbol}
-            onChange={(e) =>
-              setConfig({ ...config, currencySymbol: e.target.value })
-            }
-            className="w-full bg-[#14162b] border border-white/10 rounded-lg px-2.5 py-1.5 text-sm text-white text-center"
-          />
-        </div>
         <div>
           <label className="block text-[11px] font-semibold uppercase text-slate-400 mb-1">
             Starting Balance
@@ -380,7 +353,7 @@ export function CustomGameEditor({
                     <span>{item.category || 'Item'}</span>
                     <span>•</span>
                     <span className="text-amber-300">
-                      Start: {config.currencySymbol}
+                      Start: {'$'}
                       {item.startingBid}
                     </span>
                   </div>
@@ -477,7 +450,7 @@ export function CustomGameEditor({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold uppercase text-slate-400 mb-1">
-                    Starting Bid ({config.currencySymbol})
+                    Starting Bid ({'$'})
                   </label>
                   <input
                     type="number"

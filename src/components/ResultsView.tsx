@@ -109,7 +109,7 @@ export function ResultsView({
                     Total Spent
                   </div>
                   <div className="text-base font-mono font-bold text-amber-300">
-                    {room.config.currencySymbol}
+                    {'$'}
                     {spent}
                   </div>
                 </div>
@@ -118,7 +118,7 @@ export function ResultsView({
                     Remaining
                   </div>
                   <div className="text-base font-mono font-bold text-emerald-300">
-                    {room.config.currencySymbol}
+                    {'$'}
                     {p.balance}
                   </div>
                 </div>
@@ -127,7 +127,7 @@ export function ResultsView({
               {/* Acquired Items */}
               {p.acquiredItems.length === 0 ? (
                 <div className="text-center py-6 text-xs text-slate-500 bg-[#0a0b15]/60 rounded-xl border border-dashed border-white/10">
-                  Saved all {room.config.currencySymbol}
+                  Saved all {'$'}
                   {p.balance} — no items acquired.
                 </div>
               ) : (
@@ -144,7 +144,7 @@ export function ResultsView({
                             {item.name}
                           </span>
                           <span className="text-[11px] font-mono text-amber-300 shrink-0">
-                            {room.config.currencySymbol}
+                            {'$'}
                             {item.purchasePrice}
                           </span>
                         </div>
@@ -191,9 +191,9 @@ export function ResultsView({
                       `${selectedPlayer.name}'s ${room.config.collectionLabel}`}
                   </h2>
                   <p className="text-xs text-slate-400">
-                    {selectedPlayer.name} • Spent {room.config.currencySymbol}
+                    {selectedPlayer.name} • Spent {'$'}
                     {selectedPlayer.startingBalance - selectedPlayer.balance} •
-                    Remaining {room.config.currencySymbol}
+                    Remaining {'$'}
                     {selectedPlayer.balance}
                   </p>
                 </div>
@@ -225,7 +225,7 @@ export function ResultsView({
                           {item.name}
                         </div>
                         <div className="text-xs text-amber-300 font-mono">
-                          Paid {room.config.currencySymbol}
+                          Paid {'$'}
                           {item.purchasePrice} (Lot #{item.roundNumber})
                         </div>
                       </div>
