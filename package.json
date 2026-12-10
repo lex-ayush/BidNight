@@ -2,6 +2,7 @@
   "name": "bidnight",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "BidNight - Make tonight a bidding night. Multiplayer Auction Game Platform.",
   "scripts": {
     "dev": "concurrently -n server,client -c cyan,magenta \"npm run dev:server\" \"npm run dev:client\"",
