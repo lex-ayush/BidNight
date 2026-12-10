@@ -96,3 +96,7 @@
 .image-remove:hover { color:#fca5a5; }
 .max-w-7xl,.max-w-6xl { --color-violet-300:#b0ffe9; --color-violet-400:#77f3ce; --color-violet-500:#57ffd0; --color-violet-600:#0b9a78; --color-violet-700:#08765e; --color-pink-300:#b0ffe9; --color-pink-400:#77f3ce; --color-pink-500:#57ffd0; --color-pink-600:#0b9a78; --color-pink-700:#08765e; }
 @media(max-width:640px) { .details-section{padding:68px 0 45px}.details-grid{grid-template-columns:1fr}.detail-card{min-height:155px;padding:22px}.detail-card h3{margin-top:16px}.image-picker-row{align-items:flex-start;flex-wrap:wrap}.image-picker-row>div{flex-basis:100%} }
+.promise-row { display:flex; align-items:center; justify-content:center; gap:18px; margin:36px auto 0; color:#c0d0cc; font-size:11px; font-weight:600; }
+.promise-row i { width:4px; height:4px; border-radius:50%; background:#57ffd0; box-shadow:0 0 9px #57ffd0; }
+.home-footer { max-width:1020px; margin:0 auto; padding:28px 0 32px; text-align:center; border-top:1px solid #ffffff12; }
+@media(max-width:640px) { .promise-row { gap:9px; font-size:9px; } }

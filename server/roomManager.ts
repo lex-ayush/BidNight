@@ -310,6 +310,10 @@ export class RoomManager {
     if (!room) return { ok: false, error: 'Room not found.' };
     if (room.phase !== 'bidding') return { ok: false, error: 'No active auction right now.' };
     if (room.paused) return { ok: false, error: 'Auction is currently paused.' };
+    if (room.endsAt !== null && Date.now() >= room.endsAt) {
+      this.closeCurrentAuction(room.code);
+      return { ok: false, error: 'Time expired! This lot has just closed.' };
+    }
 
     const player = room.players.find((p) => p.id === playerId);
     if (!player) return { ok: false, error: 'Player not in room.' };
@@ -365,8 +369,9 @@ export class RoomManager {
     // Anti-snipe extension
     const now = Date.now();
     const antiSnipeMs = Math.max(0, Math.floor(room.config.antiSnipeSec)) * 1000;
-    if (antiSnipeMs > 0 && room.endsAt !== null && room.endsAt - now <= antiSnipeMs) {
-      room.endsAt = now + antiSnipeMs;
+    const remainingMs = room.endsAt === null ? Number.POSITIVE_INFINITY : room.endsAt - now;
+    if (antiSnipeMs > 0 && remainingMs <= antiSnipeMs) {
+      room.endsAt = now + Math.min(25_000, remainingMs + antiSnipeMs);
       this.scheduleAuctionClose(room);
     }
 

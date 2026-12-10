@@ -358,9 +358,10 @@ export function placeBidState(
 
   const now = Date.now();
   const antiSnipeMs = Math.max(0, Math.floor(room.config.antiSnipeSec)) * 1000;
-  const shouldExtend = antiSnipeMs > 0 && room.endsAt !== null && room.endsAt - now <= antiSnipeMs;
+  const remainingMs = room.endsAt === null ? Number.POSITIVE_INFINITY : room.endsAt - now;
+  const shouldExtend = antiSnipeMs > 0 && remainingMs <= antiSnipeMs;
   if (shouldExtend) {
-    room.endsAt = now + antiSnipeMs;
+    room.endsAt = now + Math.min(25_000, remainingMs + antiSnipeMs);
   }
 
   addActivity(
