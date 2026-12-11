@@ -380,6 +380,9 @@ export default async function handler(
       if (!validRoomCode(code)) throw new ApiError(400, 'Enter a valid six-character room code.');
       const identity = validateIdentity(payload);
       const { room, result } = await mutateRoom(code, (lockedRoom) => {
+        if (lockedRoom.players.some((player) => player.id === lockedRoom.hostId && !player.credentialHash)) {
+          throw new ApiError(409, 'This room predates secure sessions. Create a new room to continue.');
+        }
         let reconnectPlayerId: string | undefined;
         if (payload.reconnectToken !== undefined) {
           const existing = credentialPlayer(lockedRoom, payload.reconnectToken);
