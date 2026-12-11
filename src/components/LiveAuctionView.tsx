@@ -50,6 +50,24 @@ export function LiveAuctionView({
   const [editingHeroTitle, setEditingHeroTitle] = useState(false);
   const [chatDraft, setChatDraft] = useState('');
   const lastSpoken = useRef(room.activity[0]?.id);
+  const gavelAudio = useRef<HTMLAudioElement | null>(null);
+
+  const speak = (text: string) => {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 0.94;
+    utterance.pitch = 1.02;
+    const voices = synth.getVoices().filter((voice) => voice.lang.toLowerCase().startsWith('en'));
+    const isMac = /Macintosh|Mac OS X/.test(navigator.userAgent);
+    if (isMac) {
+      const preferred = voices.find((voice) => /enhanced|premium|natural/i.test(voice.name))
+        ?? voices.find((voice) => /ava|samantha|allison|zoe/i.test(voice.name));
+      if (preferred) utterance.voice = preferred;
+    }
+    synth.cancel();
+    synth.speak(utterance);
+  };
 
   const currentItem = room.config.items[room.currentItemIndex];
   const me = room.players.find((p) => p.id === playerId)!;
@@ -69,12 +87,33 @@ export function LiveAuctionView({
   }, []);
 
   useEffect(() => {
+    const audio = new Audio('/Gavel-sound-effect.mp3');
+    audio.preload = 'auto';
+    gavelAudio.current = audio;
+    const unlock = () => {
+      audio.muted = true;
+      void audio.play().then(() => {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.muted = false;
+      }).catch(() => { audio.muted = false; });
+    };
+    window.addEventListener('pointerdown', unlock, { once: true, capture: true });
+    window.addEventListener('keydown', unlock, { once: true, capture: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock, true);
+      window.removeEventListener('keydown', unlock, true);
+    };
+  }, []);
+
+  useEffect(() => {
     const event = room.activity[0];
     if (!event || event.id === lastSpoken.current) return;
     lastSpoken.current = event.id;
-    const say = () => window.speechSynthesis?.speak(new SpeechSynthesisUtterance(event.message));
+    const say = () => speak(event.message);
     if (event.type === 'sold') {
-      const gavel = new Audio('/Gavel-sound-effect.mp3');
+      const gavel = gavelAudio.current ?? new Audio('/Gavel-sound-effect.mp3');
+      gavel.currentTime = 0;
       gavel.onended = say;
       void gavel.play().catch(say);
     } else say();
