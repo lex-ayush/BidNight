@@ -478,14 +478,14 @@ export function LiveAuctionView({
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              My {room.config.mode === 'superhero' ? 'Hero' : 'Collection'} ({me.acquiredItems.length})
+              My {room.config.mode === 'superhero' ? 'Hero' : 'Collection'}
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('chat')}
               className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${activeTab === 'chat' ? 'bg-violet-600 text-white' : 'text-slate-400 hover:text-white'}`}
             >
-              Chat ({room.chat.length})
+              Chat
             </button>
             <button
               type="button"
@@ -496,7 +496,7 @@ export function LiveAuctionView({
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              Players ({room.players.length})
+              Players
             </button>
             <button
               type="button"
@@ -507,7 +507,7 @@ export function LiveAuctionView({
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              Live Bids ({room.bidHistory.length})
+              Live Bids
             </button>
           </div>
 
@@ -732,7 +732,7 @@ export function LiveAuctionView({
             {activeTab === 'chat' && (
               <div className="flex h-full min-h-0 flex-col gap-3">
                 <div className="flex-1 space-y-2 overflow-y-auto">
-                  {room.chat.length === 0 ? <p className="py-8 text-center text-sm text-slate-500">No messages yet. Say hello.</p> : room.chat.map((m) => <p key={m.id} className="break-words rounded-lg bg-[#0b0c16] px-3 py-2 text-sm text-slate-300"><b className="text-white">{m.playerName}</b><span className="ml-2 text-xs text-slate-500">{new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><br />{m.message}</p>)}
+                  {room.chat.length === 0 ? <p className="py-8 text-center text-sm text-slate-500">No messages yet. Say hello.</p> : [...room.chat].reverse().map((m) => <p key={m.id} className="break-words rounded-lg bg-[#0b0c16] px-3 py-2 text-sm text-slate-300"><b className="text-white">{m.playerName}</b><span className="ml-2 text-xs text-slate-500">{new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><br />{m.message}</p>)}
                 </div>
                 <form className="flex gap-2 border-t border-white/10 pt-3" onSubmit={async (e) => { e.preventDefault(); const m = chatDraft.trim(); if (m) { await onChat(m); setChatDraft(''); } }}>
                   <input aria-label="Chat message" maxLength={240} value={chatDraft} onChange={(e) => setChatDraft(e.target.value)} placeholder="Message the room" className="min-w-0 flex-1 rounded-lg bg-black/30 px-3 py-2 text-xs text-white" />
