@@ -74,6 +74,8 @@ export interface ActivityEvent {
   accent?: string;
 }
 
+export interface ChatMessage { id: string; playerId: string; playerName: string; message: string; timestamp: number }
+
 export interface SoldSummary {
   item: AuctionItem;
   winnerId: string | null;
@@ -98,7 +100,9 @@ export interface RoomState {
   remainingPausedMs: number | null;
   soldSummary: SoldSummary | null;
   activity: ActivityEvent[];
+  chat: ChatMessage[];
   createdAt: number;
+  finishedAt: number | null;
 }
 
 export interface CreateRoomPayload {

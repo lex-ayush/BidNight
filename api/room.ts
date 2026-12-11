@@ -25,7 +25,8 @@ import type {
   RoomState,
 } from '../shared/types.js';
 
-const ROOM_TTL_SEC = 60 * 60 * 24;
+const ROOM_TTL_SEC = 60 * 60;
+const ROOM_END_TTL_SEC = 5 * 60;
 const ROOM_KEY = (code: string) => `bidnight:room:${code.toUpperCase()}`;
 const LOCK_KEY = (code: string) => `bidnight:lock:${code.toUpperCase()}`;
 const RATE_KEY = (key: string) => `bidnight:rate:${key}`;
@@ -87,6 +88,12 @@ function publicRoom(room: RoomState): RoomState {
   return safe;
 }
 
+function roomTtl(room: RoomState): number {
+  const createdExpiry = room.createdAt + ROOM_TTL_SEC * 1000;
+  const endedExpiry = room.finishedAt ? room.finishedAt + ROOM_END_TTL_SEC * 1000 : Infinity;
+  return Math.max(1, Math.ceil((Math.min(createdExpiry, endedExpiry) - Date.now()) / 1000));
+}
+
 async function withLocalLock<T>(code: string, operation: () => Promise<T>): Promise<T> {
   const key = code.toUpperCase();
   const previous = memoryLocks.get(key) ?? Promise.resolve();
@@ -126,7 +133,8 @@ async function mutateRoom<T>(code: string, operation: (room: RoomState) => T | P
         const room = await redis.get<RoomState>(roomKey);
         if (!room) throw new ApiError(404, `Room "${code}" not found.`);
         const result = await operation(room);
-        const saved = await saveAndReleaseScript(redis).eval([lockKey, roomKey], [token, JSON.stringify(room), String(ROOM_TTL_SEC)]);
+        const ttl = roomTtl(room);
+        const saved = await saveAndReleaseScript(redis).eval([lockKey, roomKey], [token, JSON.stringify(room), String(ttl)]);
         if (Number(saved) !== 1) throw new ApiError(503, 'Room update timed out. Please retry your action.');
         savedAndReleased = true;
         return { room, result };
@@ -145,7 +153,7 @@ async function saveNewRoom(room: RoomState): Promise<boolean> {
   const redis = getRedis();
   const key = ROOM_KEY(room.code);
   if (redis) {
-    const result = await redis.set(key, room, { nx: true, ex: ROOM_TTL_SEC });
+    const result = await redis.set(key, room, { nx: true, ex: roomTtl(room) });
     return Boolean(result);
   }
   if (memoryStore.has(key)) return false;
@@ -423,6 +431,13 @@ export default async function handler(
       if (!player) throw new ApiError(401, 'Invalid room session. Join the room again.');
       let actionResult: { ok: boolean; error?: string };
       switch (action) {
+        case 'chat': {
+          const message = boundedString(body.message, 'Chat message', 1, 240);
+          lockedRoom.chat.push({ id: randomBytes(8).toString('hex'), playerId: player.id, playerName: player.name, message, timestamp: Date.now() });
+          if (lockedRoom.chat.length > 100) lockedRoom.chat.splice(0, lockedRoom.chat.length - 100);
+          actionResult = { ok: true };
+          break;
+        }
         case 'update_config':
           actionResult = updateConfigState(lockedRoom, player.id, validateConfig(body.config));
           break;

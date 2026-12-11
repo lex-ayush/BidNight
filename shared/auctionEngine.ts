@@ -83,7 +83,9 @@ export function createRoomState(
     remainingPausedMs: null,
     soldSummary: null,
     activity: [],
+    chat: [],
     createdAt: Date.now(),
+    finishedAt: null,
   };
 
   addActivity(room, 'join', `${host.name} created the room`, host.color);
@@ -388,6 +390,7 @@ export function nextItemState(
   const nextIdx = room.currentItemIndex + 1;
   if (nextIdx >= room.config.items.length) {
     room.phase = 'finished';
+    room.finishedAt = Date.now();
     room.soldSummary = null;
     room.endsAt = null;
     addActivity(room, 'finish', 'All auctions complete! Viewing final collections.');
@@ -443,6 +446,7 @@ export function endGameEarlyState(
     return { ok: false, error: 'Only the host can end the game.' };
   }
   room.phase = 'finished';
+  room.finishedAt = Date.now();
   room.endsAt = null;
   room.paused = false;
   room.soldSummary = null;
@@ -459,6 +463,7 @@ export function resetToLobbyState(
   }
 
   room.phase = 'lobby';
+  room.finishedAt = null;
   room.currentItemIndex = 0;
   room.currentBid = null;
   room.highestBidderId = null;

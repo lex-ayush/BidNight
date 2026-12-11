@@ -133,7 +133,9 @@ export class RoomManager {
       remainingPausedMs: null,
       soldSummary: null,
       activity: [],
+      chat: [],
       createdAt: Date.now(),
+      finishedAt: null,
     };
 
     this.addActivity(room, 'join', `${host.name} created the room`, host.color);

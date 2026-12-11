@@ -279,6 +279,9 @@ export function App() {
         onUpdateIdentity={async (title: string) => {
           await runAction('update_identity', { identityTitle: title });
         }}
+        onChat={async (message: string) => {
+          await runAction('chat', { message });
+        }}
         bidError={bidError}
       />
     );

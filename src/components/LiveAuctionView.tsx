@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -26,6 +26,7 @@ interface LiveAuctionViewProps {
   onCloseEarly: () => Promise<void>;
   onEndGameEarly: () => Promise<void>;
   onUpdateIdentity: (title: string) => Promise<void>;
+  onChat: (message: string) => Promise<void>;
   bidError: string | null;
 }
 
@@ -38,6 +39,7 @@ export function LiveAuctionView({
   onCloseEarly,
   onEndGameEarly,
   onUpdateIdentity,
+  onChat,
   bidError,
 }: LiveAuctionViewProps) {
   const [now, setNow] = useState(() => Date.now());
@@ -46,6 +48,8 @@ export function LiveAuctionView({
   const [inspectedPlayer, setInspectedPlayer] = useState<Player | null>(null);
   const [heroTitleInput, setHeroTitleInput] = useState('');
   const [editingHeroTitle, setEditingHeroTitle] = useState(false);
+  const [chatDraft, setChatDraft] = useState('');
+  const lastSpoken = useRef(room.activity[0]?.id);
 
   const currentItem = room.config.items[room.currentItemIndex];
   const me = room.players.find((p) => p.id === playerId)!;
@@ -63,6 +67,21 @@ export function LiveAuctionView({
     const id = setInterval(() => setNow(Date.now()), 100);
     return () => clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    const event = room.activity[0];
+    if (!event || event.id === lastSpoken.current) return;
+    lastSpoken.current = event.id;
+    const say = () => window.speechSynthesis?.speak(new SpeechSynthesisUtterance(event.message));
+    if (event.type === 'sold') {
+      try {
+        const ctx = new AudioContext(); const osc = ctx.createOscillator(); const gain = ctx.createGain();
+        osc.type = 'triangle'; osc.frequency.setValueAtTime(880, ctx.currentTime); osc.frequency.exponentialRampToValueAtTime(160, ctx.currentTime + .24);
+        gain.gain.setValueAtTime(.25, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + .26);
+        osc.connect(gain); gain.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + .26); window.setTimeout(say, 280);
+      } catch { say(); }
+    } else say();
+  }, [room.activity]);
 
   // Reset custom bid input when lot or current bid changes
   useEffect(() => {
@@ -663,6 +682,11 @@ export function LiveAuctionView({
                       </div>
                     ))}
                   </div>
+                  <form className="mt-3 flex gap-2" onSubmit={async (e) => { e.preventDefault(); const m = chatDraft.trim(); if (m) { await onChat(m); setChatDraft(''); } }}>
+                    <input aria-label="Chat message" maxLength={240} value={chatDraft} onChange={(e) => setChatDraft(e.target.value)} placeholder="Message the room" className="min-w-0 flex-1 rounded-lg bg-black/30 px-3 py-2 text-xs text-white" />
+                    <button className="rounded-lg bg-violet-600 px-3 text-xs font-bold text-white">Send</button>
+                  </form>
+                  <div className="mt-2 max-h-24 space-y-1 overflow-y-auto">{room.chat.slice(-8).map((m) => <p key={m.id} className="text-xs text-slate-300"><b>{m.playerName}:</b> {m.message}</p>)}</div>
                 </div>
               </div>
             )}
