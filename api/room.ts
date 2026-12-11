@@ -50,6 +50,7 @@ class ApiError extends Error {
 }
 
 let cachedRedis: Redis | null | undefined;
+export function configureRoomRedisForTests(redis: Redis | null) { cachedRedis = redis; }
 function getRedis(): Redis | null {
   if (cachedRedis !== undefined) return cachedRedis;
   const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;

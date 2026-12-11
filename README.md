@@ -12,9 +12,9 @@ No registration. No advertisements. No paywall. Just create or join a room.
 - **Live bidding** — follow the current lot, highest bid, remaining time, player balances, and bid activity as the auction progresses.
 - **Fair last-second bidding** — a bid in the final five seconds adds five seconds to the clock. Repeated extensions are capped at 25 seconds remaining.
 - **Room controls** — hosts can start the auction, pause or resume it, close a lot early, and manage the room.
-- **Spoken room activity** — new activity updates can be announced aloud using the voice available in each player’s browser.
+- **Spoken room activity** — announcements can be switched off, and each player can choose an available browser voice.
 - **Sold announcements** — winning lots play a gavel sound before announcing the item, winner, and price.
-- **Room chat** — send short text messages to everyone in the room, with no media or threaded replies.
+- **Room chat** — send short text messages to everyone in the lobby or live auction, with no media or threaded replies.
 - **Collections and results** — see what each player wins, track spending and remaining balance, and review the final auction results.
 - **Personal touches** — choose a player name and avatar, and give your collection a title.
 - **Automatic room cleanup** — room data expires after one hour at most, and is removed five minutes after the game ends.

@@ -23,6 +23,7 @@ interface LobbyViewProps {
   onUpdateConfig: (config: GameConfig) => Promise<void>;
   onStartGame: () => Promise<void>;
   onKickPlayer: (targetId: string) => Promise<void>;
+  onChat: (message: string) => Promise<void>;
   onLeave: () => void;
 }
 
@@ -32,10 +33,12 @@ export function LobbyView({
   onUpdateConfig,
   onStartGame,
   onKickPlayer,
+  onChat,
   onLeave,
 }: LobbyViewProps) {
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [chatDraft, setChatDraft] = useState('');
 
   const isHost = room.hostId === playerId;
   const inviteUrl = `${window.location.origin}/?room=${room.code}`;
@@ -311,6 +314,16 @@ export function LobbyView({
           </div>
         </div>
       </div>
+      <section className="rounded-2xl border border-white/10 bg-[#121324] p-5 shadow-xl">
+        <h2 className="mb-3 text-base font-bold text-white">Room Chat</h2>
+        <div className="mb-3 max-h-48 space-y-2 overflow-y-auto">
+          {room.chat.length ? [...room.chat].reverse().map((message) => <p key={message.id} className="rounded-lg bg-[#0b0c16] px-3 py-2 text-sm text-slate-300"><b className="text-white">{message.playerName}</b><span className="ml-2 text-xs text-slate-500">{new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><br />{message.message}</p>) : <p className="text-sm text-slate-500">No messages yet. Say hello.</p>}
+        </div>
+        <form className="flex gap-2" onSubmit={async (e) => { e.preventDefault(); const message = chatDraft.trim(); if (message) { await onChat(message); setChatDraft(''); } }}>
+          <input aria-label="Chat message" maxLength={240} value={chatDraft} onChange={(e) => setChatDraft(e.target.value)} placeholder="Message the room" className="min-w-0 flex-1 rounded-lg bg-black/30 px-3 py-2 text-sm text-white" />
+          <button className="rounded-lg bg-violet-600 px-4 text-sm font-bold text-white">Send</button>
+        </form>
+      </section>
     </div>
   );
 }

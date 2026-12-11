@@ -250,6 +250,9 @@ export function App() {
         onKickPlayer={async (targetId: string) => {
           await runAction('kick', { targetPlayerId: targetId });
         }}
+        onChat={async (message: string) => {
+          await runAction('chat', { message });
+        }}
         onLeave={handleLeave}
       />
     );

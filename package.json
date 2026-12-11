@@ -10,7 +10,7 @@
     "dev:client": "vite",
     "build": "vite build && tsc -p tsconfig.server.json",
     "start": "NODE_ENV=production node dist-server/index.js",
-    "test": "tsx --test server/__tests__/auction.test.ts"
+    "test": "tsx --test server/__tests__/*.test.ts api/__tests__/*.test.ts"
   },
   "dependencies": {
     "@upstash/redis": "^1.41.1",
