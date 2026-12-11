@@ -44,7 +44,7 @@ export function LiveAuctionView({
 }: LiveAuctionViewProps) {
   const [now, setNow] = useState(() => Date.now());
   const [customBid, setCustomBid] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<'collection' | 'chat' | 'players' | 'feed'>('collection');
+  const [activeTab, setActiveTab] = useState<'chat' | 'collection' | 'lineup' | 'players' | 'feed'>('chat');
   const [inspectedPlayer, setInspectedPlayer] = useState<Player | null>(null);
   const [heroTitleInput, setHeroTitleInput] = useState('');
   const [editingHeroTitle, setEditingHeroTitle] = useState(false);
@@ -481,9 +481,10 @@ export function LiveAuctionView({
           </div>
         </div>
 
-        {/* Right Column: Collection, chat, players, and live bids */}
+        {/* Right Column: Room tabs */}
         <div className="lg:col-span-5 bg-[#121324] border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col h-[600px] shadow-xl">
-          <div className="grid grid-cols-4 gap-1 bg-[#090a14] p-1 rounded-xl border border-white/10 mb-4">
+          <div className="grid grid-cols-5 gap-1 bg-[#090a14] p-1 rounded-xl border border-white/10 mb-4">
+            <button type="button" onClick={() => setActiveTab('chat')} className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${activeTab === 'chat' ? 'bg-violet-600 text-white' : 'text-slate-400 hover:text-white'}`}>Chat</button>
             <button
               type="button"
               onClick={() => setActiveTab('collection')}
@@ -495,13 +496,7 @@ export function LiveAuctionView({
             >
               My {room.config.mode === 'superhero' ? 'Hero' : 'Collection'}
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('chat')}
-              className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${activeTab === 'chat' ? 'bg-violet-600 text-white' : 'text-slate-400 hover:text-white'}`}
-            >
-              Chat
-            </button>
+            <button type="button" onClick={() => setActiveTab('lineup')} className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${activeTab === 'lineup' ? 'bg-violet-600 text-white' : 'text-slate-400 hover:text-white'}`}>Auction Lineup</button>
             <button
               type="button"
               onClick={() => setActiveTab('players')}
@@ -631,6 +626,25 @@ export function LiveAuctionView({
                 )}
               </div>
             )}
+
+            {activeTab === 'lineup' && (() => {
+              const currentIndex = room.phase === 'bidding' ? room.currentItemIndex : room.currentItemIndex + 1;
+              const upcomingItems = room.config.items.slice(Math.min(currentIndex, room.config.items.length));
+              const completedItems = room.config.items.slice(0, Math.min(currentIndex, room.config.items.length));
+              const renderLot = (item: typeof room.config.items[number], index: number, current: boolean, completed: boolean) => (
+                <div key={item.id} className={`flex items-center gap-3 rounded-xl border p-3 ${completed ? 'border-white/5 bg-black/20 opacity-40 grayscale' : current ? 'border-cyan-400/40 bg-cyan-500/10' : 'border-white/10 bg-[#0b0c16]'}`}>
+                  <ItemVisual item={item} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2"><span className="text-[10px] font-mono text-slate-500">#{index + 1}</span><b className="truncate text-sm text-white">{item.name}</b>{current && <span className="text-[9px] font-bold uppercase text-cyan-300">Live</span>}</div>
+                    <div className="text-xs text-slate-400">{item.category} <span className="px-1">•</span> Min <span className="text-amber-300">${item.startingBid}</span></div>
+                  </div>
+                </div>
+              );
+              return <div className="space-y-2.5">
+                {upcomingItems.length ? upcomingItems.map((item, offset) => renderLot(item, Math.min(currentIndex, room.config.items.length) + offset, room.phase === 'bidding' && offset === 0, false)) : <p className="py-5 text-center text-sm text-slate-500">No upcoming lots.</p>}
+                {!!completedItems.length && <details className="mt-4 border-t border-white/10 pt-3"><summary className="cursor-pointer text-xs font-semibold text-slate-400">Auctioned lots ({completedItems.length})</summary><div className="mt-2 space-y-2">{completedItems.map((item, index) => renderLot(item, index, false, true))}</div></details>}
+              </div>;
+            })()}
 
             {activeTab === 'players' && (
               <div className="space-y-2.5">
