@@ -369,7 +369,7 @@ export default async function handler(
     const action = typeof body.action === 'string' ? body.action : '';
 
     if (action === 'create') {
-      await Promise.all([enforceLimit(`ip:${ip}`, 6000, 60_000), enforceLimit(`ip:${ip}`, 60, 60_000)]);
+      await Promise.all([enforceLimit(`ip:${ip}`, 6000, 60_000), enforceLimit(`ip:${ip}`, 120, 60_000)]);
       if (!record(body.payload)) throw new ApiError(400, 'Invalid room payload.');
       const identity = validateIdentity(body.payload);
       const config = validateConfig(body.payload.config);
@@ -387,7 +387,7 @@ export default async function handler(
     }
 
     if (action === 'join') {
-      await Promise.all([enforceLimit(`ip:${ip}`, 6000, 60_000), enforceLimit(`ip:${ip}`, 120, 60_000)]);
+      await Promise.all([enforceLimit(`ip:${ip}`, 6000, 60_000), enforceLimit(`ip:${ip}`, 240, 60_000)]);
       if (!record(body.payload)) throw new ApiError(400, 'Invalid join payload.');
       const payload = body.payload;
       const code = typeof payload.roomCode === 'string' ? payload.roomCode.trim().toUpperCase() : '';
