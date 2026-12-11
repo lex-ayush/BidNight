@@ -96,13 +96,18 @@ export function App() {
 
     const intervalMs =
       room.phase === 'bidding' || room.phase === 'item_sold'
-        ? 700
+        ? 250
         : room.phase === 'lobby'
           ? 1400
           : 3000;
 
+    let syncing = false;
     const id = setInterval(() => {
-      void syncRoom(room.code, playerId, sessionToken);
+      if (syncing) return;
+      syncing = true;
+      void syncRoom(room.code, playerId, sessionToken).finally(() => {
+        syncing = false;
+      });
     }, intervalMs);
 
     return () => clearInterval(id);

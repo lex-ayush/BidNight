@@ -370,7 +370,7 @@ export class RoomManager {
     const now = Date.now();
     const antiSnipeMs = Math.max(0, Math.floor(room.config.antiSnipeSec)) * 1000;
     const remainingMs = room.endsAt === null ? Number.POSITIVE_INFINITY : room.endsAt - now;
-    if (antiSnipeMs > 0 && remainingMs <= antiSnipeMs) {
+    if (antiSnipeMs > 0) {
       room.endsAt = now + Math.min(25_000, remainingMs + antiSnipeMs);
       this.scheduleAuctionClose(room);
     }

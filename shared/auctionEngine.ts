@@ -360,7 +360,7 @@ export function placeBidState(
   const now = Date.now();
   const antiSnipeMs = Math.max(0, Math.floor(room.config.antiSnipeSec)) * 1000;
   const remainingMs = room.endsAt === null ? Number.POSITIVE_INFINITY : room.endsAt - now;
-  const shouldExtend = antiSnipeMs > 0 && remainingMs <= antiSnipeMs;
+  const shouldExtend = antiSnipeMs > 0;
   if (shouldExtend) {
     room.endsAt = now + Math.min(25_000, remainingMs + antiSnipeMs);
   }

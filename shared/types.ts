@@ -35,7 +35,7 @@ export interface GameConfig {
   currencySymbol: string; // e.g. "⚡" or "🪙"
   startingCurrency: number;
   auctionDurationSec: number;
-  antiSnipeSec: number; // extends timer if bid placed in last N seconds
+  antiSnipeSec: number; // seconds added per bid; 0 disables; remaining time is capped at 25 seconds
   minBidIncrement: number;
   items: AuctionItem[];
 }

@@ -331,7 +331,7 @@ export default async function handler(
     const ip = requestIp(req);
 
     if (method === 'GET') {
-      await enforceLimit(`ip:${ip}`, 3000, 60_000);
+      await enforceLimit(`ip:${ip}`, 12_000, 60_000);
       const rawCode = (typeof req.query?.code === 'string' ? req.query.code : url.searchParams.get('code')) || '';
       const code = rawCode.trim().toUpperCase();
       if (!validRoomCode(code)) throw new ApiError(400, 'Enter a valid six-character room code.');
