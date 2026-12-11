@@ -48,12 +48,16 @@ export function LiveAuctionView({
   const [now, setNow] = useState(() => Date.now());
   const [customBid, setCustomBid] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'chat' | 'collection' | 'lineup' | 'players' | 'feed'>('chat');
+  const [hasUnreadChat, setHasUnreadChat] = useState(false);
   const [inspectedPlayer, setInspectedPlayer] = useState<Player | null>(null);
   const [heroTitleInput, setHeroTitleInput] = useState('');
   const [editingHeroTitle, setEditingHeroTitle] = useState(false);
   const [chatDraft, setChatDraft] = useState('');
   const [speechEnabled, setSpeechEnabled] = useState(() => localStorage.getItem('bidnight-tts-enabled') !== 'false');
   const lastSpoken = useRef(room.activity[0]?.id);
+  const newestChatId = room.chat.at(-1)?.id;
+  const lastSeenChatId = useRef(newestChatId);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
   const gavelAudio = useRef<HTMLAudioElement | null>(null);
 
   const speak = (text: string) => {
@@ -83,6 +87,19 @@ export function LiveAuctionView({
     const id = setInterval(() => setNow(Date.now()), 100);
     return () => clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (!newestChatId || newestChatId === lastSeenChatId.current) return;
+    if (activeTab === 'chat') {
+      lastSeenChatId.current = newestChatId;
+      setHasUnreadChat(false);
+      requestAnimationFrame(() => chatScrollRef.current?.scrollTo({ top: chatScrollRef.current.scrollHeight, behavior: 'smooth' }));
+    } else setHasUnreadChat(true);
+  }, [newestChatId, activeTab]);
+
+  useEffect(() => {
+    if (activeTab === 'chat') requestAnimationFrame(() => chatScrollRef.current?.scrollTo({ top: chatScrollRef.current.scrollHeight }));
+  }, [activeTab]);
 
   useEffect(() => {
     const audio = new Audio('/Gavel-sound-effect.mp3');
@@ -476,7 +493,7 @@ export function LiveAuctionView({
         {/* Right Column: Room tabs */}
         <div className="lg:col-span-5 bg-[#121324] border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col h-[600px] shadow-xl">
           <div className="grid grid-cols-5 gap-1 bg-[#090a14] p-1 rounded-xl border border-white/10 mb-4">
-            <button type="button" onClick={() => setActiveTab('chat')} className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${activeTab === 'chat' ? 'bg-violet-600 text-white' : 'text-slate-400 hover:text-white'}`}>Chat</button>
+            <button type="button" onClick={() => { setActiveTab('chat'); setHasUnreadChat(false); }} className={`relative py-2 rounded-lg text-xs font-bold transition cursor-pointer ${activeTab === 'chat' ? 'bg-violet-600 text-white' : 'text-slate-400 hover:text-white'}`}>Chat{hasUnreadChat && <span aria-label="Unread messages" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500" />}</button>
             <button
               type="button"
               onClick={() => setActiveTab('collection')}
@@ -750,8 +767,8 @@ export function LiveAuctionView({
 
             {activeTab === 'chat' && (
               <div className="flex h-full min-h-0 flex-col gap-3">
-                <div className="flex-1 space-y-2 overflow-y-auto">
-                  {room.chat.length === 0 ? <p className="py-8 text-center text-sm text-slate-500">No messages yet. Say hello.</p> : [...room.chat].reverse().map((m) => <p key={m.id} className="break-words rounded-lg bg-[#0b0c16] px-3 py-2 text-sm text-slate-300"><b className="text-white">{m.playerName}</b><span className="ml-2 text-xs text-slate-500">{new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><br />{m.message}</p>)}
+                <div ref={chatScrollRef} className="flex-1 space-y-2 overflow-y-auto">
+                  {room.chat.length === 0 ? <p className="py-8 text-center text-sm text-slate-500">No messages yet. Say hello.</p> : room.chat.map((m) => <p key={m.id} className="break-words rounded-lg bg-[#0b0c16] px-3 py-2 text-sm text-slate-300"><b className="text-white">{m.playerName}</b><span className="ml-2 text-xs text-slate-500">{new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><br />{m.message}</p>)}
                 </div>
                 <form className="flex gap-2 border-t border-white/10 pt-3" onSubmit={async (e) => { e.preventDefault(); const m = chatDraft.trim(); if (m) { await onChat(m); setChatDraft(''); } }}>
                   <input aria-label="Chat message" maxLength={240} value={chatDraft} onChange={(e) => setChatDraft(e.target.value)} placeholder="Message the room" className="min-w-0 flex-1 rounded-lg bg-black/30 px-3 py-2 text-xs text-white" />
