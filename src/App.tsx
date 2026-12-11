@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   CreateRoomPayload,
   GameConfig,
@@ -27,10 +27,13 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [bidError, setBidError] = useState<string | null>(null);
+  const actionVersion = useRef(0);
 
   const syncRoom = useCallback(
     async (code: string, currentPlayerId: string, token: string) => {
+      const requestVersion = actionVersion.current;
       const res = await fetchRoomState(code, token);
+      if (requestVersion !== actionVersion.current) return;
       if (res.ok && res.data) {
         const stillInRoom = res.data.players.some((p) => p.id === currentPlayerId);
         if (!stillInRoom) {
@@ -183,24 +186,29 @@ export function App() {
     onErr?: (msg: string) => void,
   ) => {
     if (!room || !playerId || !sessionToken) return;
-    const res = await postRoomAction<RoomState>({
-      action,
-      roomCode: room.code,
-      sessionToken,
-      ...extra,
-    });
-    if (res.data) {
-      setRoom(res.data);
-    }
-    if (!res.ok) {
-      if (res.error?.includes('session')) {
-        clearSession();
-        setSessionToken(null);
-        setPlayerId(null);
-        setRoom(null);
-        setError('Your room session expired. Join the room again to continue.');
+    actionVersion.current += 1;
+    try {
+      const res = await postRoomAction<RoomState>({
+        action,
+        roomCode: room.code,
+        sessionToken,
+        ...extra,
+      });
+      if (res.data) {
+        setRoom(res.data);
       }
-      onErr?.(res.error || 'Action failed.');
+      if (!res.ok) {
+        if (res.error?.includes('session')) {
+          clearSession();
+          setSessionToken(null);
+          setPlayerId(null);
+          setRoom(null);
+          setError('Your room session expired. Join the room again to continue.');
+        }
+        onErr?.(res.error || 'Action failed.');
+      }
+    } finally {
+      actionVersion.current += 1;
     }
   };
 

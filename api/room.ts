@@ -36,10 +36,10 @@ const memoryLocks = new Map<string, Promise<void>>();
 const memoryLimits = new Map<string, { count: number; expiresAt: number }>();
 
 const RELEASE_LOCK = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end`;
-const SAVE_IF_OWNER = `if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end; redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3]); return 1`;
+const SAVE_AND_RELEASE = `if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end; redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3]); redis.call('DEL', KEYS[1]); return 1`;
 const INCREMENT_LIMIT = `local count = redis.call('INCR', KEYS[1]); if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]); end; return count`;
 const releaseLockScript = (redis: Redis) => redis.createScript<number>(RELEASE_LOCK);
-const saveIfOwnerScript = (redis: Redis) => redis.createScript<number>(SAVE_IF_OWNER);
+const saveAndReleaseScript = (redis: Redis) => redis.createScript<number>(SAVE_AND_RELEASE);
 const incrementLimitScript = (redis: Redis) => redis.createScript<number>(INCREMENT_LIMIT);
 
 class ApiError extends Error {
@@ -121,15 +121,19 @@ async function mutateRoom<T>(code: string, operation: (room: RoomState) => T | P
     const token = randomBytes(18).toString('base64url');
     const acquired = await redis.set(lockKey, token, { nx: true, px: LOCK_TTL_MS });
     if (acquired) {
+      let savedAndReleased = false;
       try {
         const room = await redis.get<RoomState>(roomKey);
         if (!room) throw new ApiError(404, `Room "${code}" not found.`);
         const result = await operation(room);
-        const saved = await saveIfOwnerScript(redis).eval([lockKey, roomKey], [token, JSON.stringify(room), String(ROOM_TTL_SEC)]);
+        const saved = await saveAndReleaseScript(redis).eval([lockKey, roomKey], [token, JSON.stringify(room), String(ROOM_TTL_SEC)]);
         if (Number(saved) !== 1) throw new ApiError(503, 'Room update timed out. Please retry your action.');
+        savedAndReleased = true;
         return { room, result };
       } finally {
-        try { await releaseLockScript(redis).eval([lockKey], [token]); } catch { /* Expired leases are reclaimed automatically. */ }
+        if (!savedAndReleased) {
+          try { await releaseLockScript(redis).eval([lockKey], [token]); } catch { /* Expired leases are reclaimed automatically. */ }
+        }
       }
     }
     await new Promise((resolve) => setTimeout(resolve, 15 + randomInt(20)));
@@ -331,15 +335,18 @@ export default async function handler(
     const ip = requestIp(req);
 
     if (method === 'GET') {
-      await enforceLimit(`ip:${ip}`, 12_000, 60_000);
       const rawCode = (typeof req.query?.code === 'string' ? req.query.code : url.searchParams.get('code')) || '';
       const code = rawCode.trim().toUpperCase();
       if (!validRoomCode(code)) throw new ApiError(400, 'Enter a valid six-character room code.');
       const authorization = req.headers.authorization || '';
       const sessionToken = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
       if (sessionToken.length < 40 || sessionToken.length > 64) throw new ApiError(401, 'A valid room session is required.');
-      await enforceLimit(`session:${hashToken(sessionToken)}`, 600, 60_000);
-      let room = await loadRoom(code);
+      const [,, loadedRoom] = await Promise.all([
+        enforceLimit(`ip:${ip}`, 12_000, 60_000),
+        enforceLimit(`session:${hashToken(sessionToken)}`, 600, 60_000),
+        loadRoom(code),
+      ]);
+      let room = loadedRoom;
       if (!room) throw new ApiError(404, `Room "${code}" not found.`);
       if (!credentialPlayer(room, sessionToken)) throw new ApiError(401, 'Invalid room session. Join the room again.');
       if (room.phase === 'bidding' && !room.paused && room.endsAt !== null && Date.now() >= room.endsAt) {
@@ -350,12 +357,11 @@ export default async function handler(
     }
 
     if (method !== 'POST') throw new ApiError(405, 'Method not allowed.');
-    await enforceLimit(`ip:${ip}`, 1800, 60_000);
     const body = await readBody(req);
     const action = typeof body.action === 'string' ? body.action : '';
 
     if (action === 'create') {
-      await enforceLimit(`ip:${ip}`, 20, 60_000);
+      await Promise.all([enforceLimit(`ip:${ip}`, 1800, 60_000), enforceLimit(`ip:${ip}`, 20, 60_000)]);
       if (!record(body.payload)) throw new ApiError(400, 'Invalid room payload.');
       const identity = validateIdentity(body.payload);
       const config = validateConfig(body.payload.config);
@@ -373,7 +379,7 @@ export default async function handler(
     }
 
     if (action === 'join') {
-      await enforceLimit(`ip:${ip}`, 40, 60_000);
+      await Promise.all([enforceLimit(`ip:${ip}`, 1800, 60_000), enforceLimit(`ip:${ip}`, 40, 60_000)]);
       if (!record(body.payload)) throw new ApiError(400, 'Invalid join payload.');
       const payload = body.payload;
       const code = typeof payload.roomCode === 'string' ? payload.roomCode.trim().toUpperCase() : '';
@@ -407,7 +413,10 @@ export default async function handler(
     if (typeof sessionToken !== 'string' || sessionToken.length < 40 || sessionToken.length > 64) {
       throw new ApiError(401, 'A valid room session is required.');
     }
-    await enforceLimit(`session:${hashToken(sessionToken)}`, 120, 60_000);
+    await Promise.all([
+      enforceLimit(`ip:${ip}`, 1800, 60_000),
+      enforceLimit(`session:${hashToken(sessionToken)}`, 120, 60_000),
+    ]);
 
     const { room, result } = await mutateRoom(roomCode, (lockedRoom) => {
       const player = credentialPlayer(lockedRoom, sessionToken);
