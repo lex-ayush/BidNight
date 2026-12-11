@@ -12,19 +12,6 @@
   }
 }
 
-@keyframes pulse-glow {
-  0%, 100% {
-    box-shadow: 0 0 20px rgba(139, 92, 246, 0.25);
-  }
-  50% {
-    box-shadow: 0 0 36px rgba(236, 72, 153, 0.45);
-  }
-}
-
-.animate-pulse-glow {
-  animation: pulse-glow 2.4s ease-in-out infinite;
-}
-
 @layer base {
   body { background: #07090d; color: #edf3f4; }
   button, input, textarea { font: inherit; }
