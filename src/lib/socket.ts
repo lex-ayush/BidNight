@@ -39,6 +39,7 @@ export async function postRoomAction<T = RoomState>(
 
 export async function fetchRoomState(
   roomCode: string,
+  sessionToken: string,
   timeoutMs = 8000,
 ): Promise<SocketAck<RoomState>> {
   const controller = new AbortController();
@@ -49,6 +50,7 @@ export async function fetchRoomState(
       {
         method: 'GET',
         cache: 'no-store',
+        headers: { Authorization: `Bearer ${sessionToken}` },
         signal: controller.signal,
       },
     );
@@ -69,6 +71,7 @@ const SESSION_KEY = 'bidnight_session_v1';
 export interface SavedSession {
   roomCode: string;
   playerId: string;
+  sessionToken: string;
   playerName: string;
   playerAvatar: string;
   playerColor: string;

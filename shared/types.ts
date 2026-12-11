@@ -42,6 +42,8 @@ export interface GameConfig {
 
 export interface Player {
   id: string;
+  /** Stored only on the server; never included in public room snapshots. */
+  credentialHash?: string;
   name: string;
   avatar: string;
   color: string;
@@ -114,6 +116,7 @@ export interface JoinRoomPayload {
   playerColor: string;
   identityTitle?: string;
   reconnectPlayerId?: string;
+  reconnectToken?: string;
 }
 
 export interface SocketAck<T = unknown> {

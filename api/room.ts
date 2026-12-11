@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   closeCurrentAuctionState,
@@ -20,45 +21,257 @@ import type {
   CreateRoomPayload,
   GameConfig,
   JoinRoomPayload,
+  Player,
   RoomState,
 } from '../shared/types.js';
 
-const ROOM_TTL_SEC = 60 * 60 * 24; // 24 hours
+const ROOM_TTL_SEC = 60 * 60 * 24;
+const ROOM_KEY = (code: string) => `bidnight:room:${code.toUpperCase()}`;
+const LOCK_KEY = (code: string) => `bidnight:lock:${code.toUpperCase()}`;
+const RATE_KEY = (key: string) => `bidnight:rate:${key}`;
+const LOCK_TTL_MS = 30_000;
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const memoryStore = new Map<string, RoomState>();
+const memoryLocks = new Map<string, Promise<void>>();
+const memoryLimits = new Map<string, { count: number; expiresAt: number }>();
+
+const RELEASE_LOCK = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end`;
+const SAVE_IF_OWNER = `if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end; redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3]); return 1`;
+const INCREMENT_LIMIT = `local count = redis.call('INCR', KEYS[1]); if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]); end; return count`;
+const releaseLockScript = (redis: Redis) => redis.createScript<number>(RELEASE_LOCK);
+const saveIfOwnerScript = (redis: Redis) => redis.createScript<number>(SAVE_IF_OWNER);
+const incrementLimitScript = (redis: Redis) => redis.createScript<number>(INCREMENT_LIMIT);
+
+class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
 
 let cachedRedis: Redis | null | undefined;
 function getRedis(): Redis | null {
   if (cachedRedis !== undefined) return cachedRedis;
-  const url =
-    process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-  const token =
-    process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
-  if (url && token) {
-    cachedRedis = new Redis({ url, token });
-  } else {
-    cachedRedis = null;
-  }
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+  cachedRedis = url && token ? new Redis({ url, token }) : null;
   return cachedRedis;
 }
 
-async function loadRoom(code: string): Promise<RoomState | null> {
-  const key = `bidnight:room:${code.toUpperCase()}`;
-  const redis = getRedis();
-  if (redis) {
-    const data = await redis.get<RoomState>(key);
-    return data ?? null;
+function assertProductionStore() {
+  const isProduction = process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
+  if (isProduction && !getRedis()) {
+    throw new ApiError(503, 'Room storage is unavailable. Please try again later.');
   }
-  return memoryStore.get(key) ?? null;
 }
 
-async function saveRoom(room: RoomState): Promise<void> {
-  const key = `bidnight:room:${room.code.toUpperCase()}`;
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function newSessionToken(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+async function loadRoom(code: string): Promise<RoomState | null> {
   const redis = getRedis();
-  if (redis) {
-    await redis.set(key, room, { ex: ROOM_TTL_SEC });
-  } else {
-    memoryStore.set(key, room);
+  if (redis) return (await redis.get<RoomState>(ROOM_KEY(code))) ?? null;
+  return memoryStore.get(ROOM_KEY(code)) ?? null;
+}
+
+function publicRoom(room: RoomState): RoomState {
+  const safe = structuredClone(room);
+  safe.players = safe.players.map((player) => {
+    const { credentialHash: _credentialHash, ...visible } = player;
+    return visible as Player;
+  });
+  return safe;
+}
+
+async function withLocalLock<T>(code: string, operation: () => Promise<T>): Promise<T> {
+  const key = code.toUpperCase();
+  const previous = memoryLocks.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => { release = resolve; });
+  const tail = previous.then(() => current);
+  memoryLocks.set(key, tail);
+  await previous;
+  try {
+    return await operation();
+  } finally {
+    release();
+    if (memoryLocks.get(key) === tail) memoryLocks.delete(key);
   }
+}
+
+async function mutateRoom<T>(code: string, operation: (room: RoomState) => T | Promise<T>): Promise<{ room: RoomState; result: T }> {
+  const redis = getRedis();
+  if (!redis) {
+    return withLocalLock(code, async () => {
+      const room = await loadRoom(code);
+      if (!room) throw new ApiError(404, `Room "${code}" not found.`);
+      const result = await operation(room);
+      memoryStore.set(ROOM_KEY(code), room);
+      return { room, result };
+    });
+  }
+
+  const lockKey = LOCK_KEY(code);
+  const roomKey = ROOM_KEY(code);
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    const token = randomBytes(18).toString('base64url');
+    const acquired = await redis.set(lockKey, token, { nx: true, px: LOCK_TTL_MS });
+    if (acquired) {
+      try {
+        const room = await redis.get<RoomState>(roomKey);
+        if (!room) throw new ApiError(404, `Room "${code}" not found.`);
+        const result = await operation(room);
+        const saved = await saveIfOwnerScript(redis).eval([lockKey, roomKey], [token, JSON.stringify(room), String(ROOM_TTL_SEC)]);
+        if (Number(saved) !== 1) throw new ApiError(503, 'Room update timed out. Please retry your action.');
+        return { room, result };
+      } finally {
+        try { await releaseLockScript(redis).eval([lockKey], [token]); } catch { /* Expired leases are reclaimed automatically. */ }
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 15 + randomInt(20)));
+  }
+  throw new ApiError(503, 'This room is busy. Please retry your action.');
+}
+
+async function saveNewRoom(room: RoomState): Promise<boolean> {
+  const redis = getRedis();
+  const key = ROOM_KEY(room.code);
+  if (redis) {
+    const result = await redis.set(key, room, { nx: true, ex: ROOM_TTL_SEC });
+    return Boolean(result);
+  }
+  if (memoryStore.has(key)) return false;
+  memoryStore.set(key, room);
+  return true;
+}
+
+async function enforceLimit(key: string, max: number, windowMs: number) {
+  const redis = getRedis();
+  let count: number;
+  if (redis) {
+    count = Number(await incrementLimitScript(redis).eval([RATE_KEY(key)], [String(windowMs)]));
+  } else {
+    const now = Date.now();
+    const entry = memoryLimits.get(key);
+    if (!entry || entry.expiresAt <= now) {
+      memoryLimits.set(key, { count: 1, expiresAt: now + windowMs });
+      count = 1;
+    } else {
+      count = ++entry.count;
+    }
+  }
+  if (count > max) throw new ApiError(429, 'Too many requests. Please wait a moment and try again.');
+}
+
+function requestIp(req: IncomingMessage): string {
+  const realIp = req.headers['x-real-ip'];
+  if (typeof realIp === 'string' && realIp.length < 80) return realIp.trim();
+  const forwarded = req.headers['x-forwarded-for'];
+  const chain = Array.isArray(forwarded) ? forwarded.join(',') : forwarded;
+  const trustedIp = chain?.split(',').map((ip) => ip.trim()).filter(Boolean).at(-1);
+  return (trustedIp || req.socket.remoteAddress || 'unknown').trim().slice(0, 80);
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function boundedString(value: unknown, label: string, min: number, max: number): string {
+  if (typeof value !== 'string') throw new ApiError(400, `${label} must be text.`);
+  const result = value.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  if (result.length < min || result.length > max) throw new ApiError(400, `${label} must be between ${min} and ${max} characters.`);
+  return result;
+}
+
+function boundedNumber(value: unknown, label: string, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw new ApiError(400, `${label} must be between ${min} and ${max}.`);
+  }
+  return Math.floor(value);
+}
+
+function validateConfig(input: unknown): GameConfig {
+  if (!record(input)) throw new ApiError(400, 'Invalid game configuration.');
+  const mode = input.mode;
+  if (mode !== 'superhero' && mode !== 'custom') throw new ApiError(400, 'Choose a supported game mode.');
+  if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 60) {
+    throw new ApiError(400, 'A game must contain between 1 and 60 auction items.');
+  }
+
+  const usedItemIds = new Set<string>();
+  const items = input.items.map((rawItem, index) => {
+    if (!record(rawItem)) throw new ApiError(400, `Auction item ${index + 1} is invalid.`);
+    const attributesInput = rawItem.attributes ?? [];
+    if (!Array.isArray(attributesInput) || attributesInput.length > 12) throw new ApiError(400, `Auction item ${index + 1} has too many attributes.`);
+    const attributes = attributesInput.map((rawAttribute) => {
+      if (!record(rawAttribute)) throw new ApiError(400, 'Invalid item attribute.');
+      return {
+        label: boundedString(rawAttribute.label, 'Attribute name', 1, 32),
+        value: boundedString(rawAttribute.value, 'Attribute value', 1, 64),
+      };
+    });
+    const imageUrl = rawItem.imageUrl;
+    if (imageUrl !== undefined && imageUrl !== '') {
+      let validImage = false;
+      if (typeof imageUrl === 'string' && imageUrl.length <= 1_500_000) {
+        if (/^data:image\/(?:webp|png|jpeg);base64,[a-z0-9+/=]+$/i.test(imageUrl)) validImage = true;
+        else if (imageUrl.length <= 2048) {
+          try {
+            const parsedImageUrl = new URL(imageUrl);
+            validImage = parsedImageUrl.protocol === 'https:' && Boolean(parsedImageUrl.hostname);
+          } catch { /* Invalid URL. */ }
+        }
+      }
+      if (!validImage) {
+        throw new ApiError(400, 'Item images must be secure image URLs or supported local image files under 1.5 MB.');
+      }
+    }
+    const emoji = rawItem.emoji;
+    if (emoji !== undefined && (typeof emoji !== 'string' || emoji.length > 12)) throw new ApiError(400, 'Item emoji is too long.');
+    const proposedId = rawItem.id;
+    const itemId = typeof proposedId === 'string' && /^[a-z0-9_-]{1,64}$/i.test(proposedId) && !usedItemIds.has(proposedId)
+      ? proposedId
+      : '';
+    if (itemId) usedItemIds.add(itemId);
+    return {
+      id: itemId,
+      name: boundedString(rawItem.name, 'Item name', 1, 64),
+      description: rawItem.description === undefined ? '' : boundedString(rawItem.description, 'Item description', 0, 500),
+      category: boundedString(rawItem.category || 'Item', 'Item category', 1, 40),
+      startingBid: boundedNumber(rawItem.startingBid, 'Starting bid', 1, 1_000_000),
+      imageUrl: typeof imageUrl === 'string' && imageUrl ? imageUrl : undefined,
+      emoji: typeof emoji === 'string' ? emoji : undefined,
+      accentColor: '#57ffd0',
+      attributes,
+    };
+  });
+
+  return {
+    mode,
+    title: boundedString(input.title, 'Game title', 1, 64),
+    description: input.description === undefined ? '' : boundedString(input.description, 'Game description', 0, 800),
+    themeContext: input.themeContext === undefined ? '' : boundedString(input.themeContext, 'Theme context', 0, 1200),
+    collectionLabel: boundedString(input.collectionLabel, 'Collection name', 1, 48),
+    currencyName: 'Dollars',
+    currencySymbol: '$',
+    startingCurrency: boundedNumber(input.startingCurrency, 'Starting balance', 100, 10_000_000),
+    auctionDurationSec: boundedNumber(input.auctionDurationSec, 'Auction duration', 10, 180),
+    antiSnipeSec: boundedNumber(input.antiSnipeSec, 'Anti-snipe time', 0, 30),
+    minBidIncrement: boundedNumber(input.minBidIncrement, 'Minimum bid increment', 1, 1_000_000),
+    items,
+  };
+}
+
+function validateIdentity(payload: Record<string, unknown>) {
+  const playerName = boundedString(payload.playerName, 'Username', 1, 24);
+  const playerAvatar = typeof payload.playerAvatar === 'string' && payload.playerAvatar.length <= 12 ? payload.playerAvatar : '⚡';
+  const playerColor = typeof payload.playerColor === 'string' && /^#[0-9a-f]{6}$/i.test(payload.playerColor) ? payload.playerColor : '#57ffd0';
+  const identityTitle = typeof payload.identityTitle === 'string' ? payload.identityTitle.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 30) : undefined;
+  return { playerName, playerAvatar, playerColor, identityTitle };
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown) {
@@ -69,18 +282,42 @@ function sendJson(res: ServerResponse, status: number, body: unknown) {
 }
 
 async function readBody(req: IncomingMessage & { body?: unknown }): Promise<Record<string, unknown>> {
-  if (req.body && typeof req.body === 'object') {
-    return req.body as Record<string, unknown>;
-  }
-  if (typeof req.body === 'string') {
-    return JSON.parse(req.body || '{}') as Record<string, unknown>;
+  if (req.body !== undefined) {
+    if (typeof req.body === 'string') {
+      if (Buffer.byteLength(req.body) > MAX_BODY_BYTES) throw new ApiError(413, 'Request body is too large.');
+      try { return JSON.parse(req.body || '{}') as Record<string, unknown>; }
+      catch { throw new ApiError(400, 'Request body must be valid JSON.'); }
+    }
+    if (Buffer.byteLength(JSON.stringify(req.body)) > MAX_BODY_BYTES) throw new ApiError(413, 'Request body is too large.');
+    if (record(req.body)) return req.body;
+    throw new ApiError(400, 'Request body must be a JSON object.');
   }
   const chunks: Buffer[] = [];
+  let bytes = 0;
   for await (const chunk of req) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    bytes += buffer.length;
+    if (bytes > MAX_BODY_BYTES) throw new ApiError(413, 'Request body is too large.');
+    chunks.push(buffer);
   }
-  const raw = Buffer.concat(chunks).toString('utf8');
-  return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+  try {
+    const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+    if (!record(parsed)) throw new ApiError(400, 'Request body must be a JSON object.');
+    return parsed;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(400, 'Request body must be valid JSON.');
+  }
+}
+
+function validRoomCode(value: string): boolean {
+  return /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(value);
+}
+
+function credentialPlayer(room: RoomState, sessionToken: unknown): Player | undefined {
+  if (typeof sessionToken !== 'string' || sessionToken.length < 40 || sessionToken.length > 64) return undefined;
+  const digest = hashToken(sessionToken);
+  return room.players.find((player) => player.credentialHash === digest);
 }
 
 export default async function handler(
@@ -88,146 +325,136 @@ export default async function handler(
   res: ServerResponse,
 ) {
   try {
-    const urlObj = new URL(req.url || '/', 'http://localhost');
+    assertProductionStore();
+    const url = new URL(req.url || '/', 'http://localhost');
     const method = (req.method || 'GET').toUpperCase();
+    const ip = requestIp(req);
 
     if (method === 'GET') {
-      const rawCode =
-        (typeof req.query?.code === 'string'
-          ? req.query.code
-          : urlObj.searchParams.get('code')) || '';
+      await enforceLimit(`ip:${ip}`, 3000, 60_000);
+      const rawCode = (typeof req.query?.code === 'string' ? req.query.code : url.searchParams.get('code')) || '';
       const code = rawCode.trim().toUpperCase();
-      if (!code) {
-        return sendJson(res, 400, { ok: false, error: 'Missing room code.' });
+      if (!validRoomCode(code)) throw new ApiError(400, 'Enter a valid six-character room code.');
+      const authorization = req.headers.authorization || '';
+      const sessionToken = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+      if (sessionToken.length < 40 || sessionToken.length > 64) throw new ApiError(401, 'A valid room session is required.');
+      await enforceLimit(`session:${hashToken(sessionToken)}`, 600, 60_000);
+      let room = await loadRoom(code);
+      if (!room) throw new ApiError(404, `Room "${code}" not found.`);
+      if (!credentialPlayer(room, sessionToken)) throw new ApiError(401, 'Invalid room session. Join the room again.');
+      if (room.phase === 'bidding' && !room.paused && room.endsAt !== null && Date.now() >= room.endsAt) {
+        const settled = await mutateRoom(code, (lockedRoom) => settleExpiredTimer(lockedRoom));
+        room = settled.room;
       }
-
-      const room = await loadRoom(code);
-      if (!room) {
-        return sendJson(res, 404, { ok: false, error: `Room "${code}" not found.` });
-      }
-
-      if (settleExpiredTimer(room)) {
-        await saveRoom(room);
-      }
-
-      return sendJson(res, 200, { ok: true, data: room });
+      return sendJson(res, 200, { ok: true, data: publicRoom(room) });
     }
 
-    if (method !== 'POST') {
-      return sendJson(res, 405, { ok: false, error: 'Method not allowed.' });
-    }
-
+    if (method !== 'POST') throw new ApiError(405, 'Method not allowed.');
+    await enforceLimit(`ip:${ip}`, 1800, 60_000);
     const body = await readBody(req);
-    const action = String(body.action || '');
+    const action = typeof body.action === 'string' ? body.action : '';
 
     if (action === 'create') {
-      const payload = body.payload as CreateRoomPayload;
-      if (!payload || !payload.config) {
-        return sendJson(res, 400, { ok: false, error: 'Invalid room payload.' });
+      await enforceLimit(`ip:${ip}`, 20, 60_000);
+      if (!record(body.payload)) throw new ApiError(400, 'Invalid room payload.');
+      const identity = validateIdentity(body.payload);
+      const config = validateConfig(body.payload.config);
+      const payload: CreateRoomPayload = { ...identity, config };
+      const sessionToken = newSessionToken();
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        const code = generateRoomCode();
+        const { room, playerId } = createRoomState(code, payload);
+        room.players[0].credentialHash = hashToken(sessionToken);
+        if (await saveNewRoom(room)) {
+          return sendJson(res, 200, { ok: true, data: { roomCode: code, playerId, sessionToken, state: publicRoom(room) } });
+        }
       }
-
-      let code = generateRoomCode();
-      for (let i = 0; i < 6; i++) {
-        const exists = await loadRoom(code);
-        if (!exists) break;
-        code = generateRoomCode();
-      }
-
-      const { room, playerId } = createRoomState(code, payload);
-      await saveRoom(room);
-      return sendJson(res, 200, {
-        ok: true,
-        data: { roomCode: room.code, playerId, state: room },
-      });
+      throw new ApiError(503, 'Could not allocate a room. Please retry.');
     }
 
     if (action === 'join') {
-      const payload = body.payload as JoinRoomPayload;
-      const code = payload?.roomCode?.trim().toUpperCase();
-      if (!code) {
-        return sendJson(res, 400, { ok: false, error: 'Room code is required.' });
-      }
-      const room = await loadRoom(code);
-      if (!room) {
-        return sendJson(res, 404, { ok: false, error: `Room "${code}" was not found.` });
-      }
-      settleExpiredTimer(room);
-      const resJoin = joinRoomState(room, payload);
-      if (!resJoin.ok) {
-        return sendJson(res, 400, resJoin);
-      }
-      await saveRoom(room);
-      return sendJson(res, 200, {
-        ok: true,
-        data: { roomCode: room.code, playerId: resJoin.playerId, state: room },
-      });
-    }
-
-    const roomCode = String(body.roomCode || '').trim().toUpperCase();
-    const playerId = String(body.playerId || '');
-    if (!roomCode || !playerId) {
-      return sendJson(res, 400, { ok: false, error: 'Missing roomCode or playerId.' });
-    }
-
-    const room = await loadRoom(roomCode);
-    if (!room) {
-      return sendJson(res, 404, { ok: false, error: `Room "${roomCode}" not found.` });
-    }
-
-    let result: { ok: boolean; error?: string };
-
-    switch (action) {
-      case 'update_config':
-        result = updateConfigState(room, playerId, body.config as GameConfig);
-        break;
-      case 'update_identity':
-        result = updateIdentityState(room, playerId, String(body.identityTitle || ''));
-        break;
-      case 'kick':
-        result = kickPlayerState(room, playerId, String(body.targetPlayerId || ''));
-        break;
-      case 'start':
-        result = startGameState(room, playerId);
-        break;
-      case 'bid':
-        result = placeBidState(room, playerId, Number(body.amount));
-        break;
-      case 'next':
-        result = nextItemState(room, playerId);
-        break;
-      case 'toggle_pause':
-        result = togglePauseState(room, playerId);
-        break;
-      case 'close_early':
-        if (room.hostId !== playerId) {
-          result = { ok: false, error: 'Only the host can close the lot early.' };
-        } else {
-          result = closeCurrentAuctionState(room);
+      await enforceLimit(`ip:${ip}`, 40, 60_000);
+      if (!record(body.payload)) throw new ApiError(400, 'Invalid join payload.');
+      const payload = body.payload;
+      const code = typeof payload.roomCode === 'string' ? payload.roomCode.trim().toUpperCase() : '';
+      if (!validRoomCode(code)) throw new ApiError(400, 'Enter a valid six-character room code.');
+      const identity = validateIdentity(payload);
+      const { room, result } = await mutateRoom(code, (lockedRoom) => {
+        let reconnectPlayerId: string | undefined;
+        if (payload.reconnectToken !== undefined) {
+          const existing = credentialPlayer(lockedRoom, payload.reconnectToken);
+          if (!existing) throw new ApiError(401, 'Invalid room session. Join the room again.');
+          reconnectPlayerId = existing.id;
         }
-        break;
-      case 'end_early':
-        result = endGameEarlyState(room, playerId);
-        break;
-      case 'reset':
-        result = resetToLobbyState(room, playerId);
-        break;
-      default:
-        return sendJson(res, 400, { ok: false, error: `Unknown action "${action}".` });
+        const joinPayload: JoinRoomPayload = { roomCode: code, ...identity, reconnectPlayerId };
+        const joined = joinRoomState(lockedRoom, joinPayload);
+        if (!joined.ok) throw new ApiError(400, joined.error);
+        const sessionToken = typeof payload.reconnectToken === 'string' ? payload.reconnectToken : newSessionToken();
+        const player = lockedRoom.players.find((candidate) => candidate.id === joined.playerId);
+        if (!player) throw new ApiError(401, 'Room membership could not be verified.');
+        player.credentialHash = hashToken(sessionToken);
+        return { playerId: joined.playerId, sessionToken };
+      });
+      return sendJson(res, 200, { ok: true, data: { roomCode: code, ...result, state: publicRoom(room) } });
     }
 
-    // Even if a bid failed due to expired timer, persist the settled state
-    await saveRoom(room);
-
-    if (!result.ok) {
-      return sendJson(res, 400, { ok: false, error: result.error, data: room });
+    const roomCode = typeof body.roomCode === 'string' ? body.roomCode.trim().toUpperCase() : '';
+    if (!validRoomCode(roomCode)) throw new ApiError(400, 'Enter a valid six-character room code.');
+    const sessionToken = body.sessionToken;
+    if (typeof sessionToken !== 'string' || sessionToken.length < 40 || sessionToken.length > 64) {
+      throw new ApiError(401, 'A valid room session is required.');
     }
+    await enforceLimit(`session:${hashToken(sessionToken)}`, 120, 60_000);
 
-    return sendJson(res, 200, { ok: true, data: room });
-  } catch (err) {
-    console.error('API /api/room error:', err);
-    return sendJson(res, 500, {
-      ok: false,
-      error: (err as Error).message || 'Internal server error.',
+    const { room, result } = await mutateRoom(roomCode, (lockedRoom) => {
+      const player = credentialPlayer(lockedRoom, sessionToken);
+      if (!player) throw new ApiError(401, 'Invalid room session. Join the room again.');
+      let actionResult: { ok: boolean; error?: string };
+      switch (action) {
+        case 'update_config':
+          actionResult = updateConfigState(lockedRoom, player.id, validateConfig(body.config));
+          break;
+        case 'update_identity':
+          actionResult = updateIdentityState(lockedRoom, player.id, typeof body.identityTitle === 'string' ? body.identityTitle.trim().slice(0, 30) : '');
+          break;
+        case 'kick':
+          actionResult = kickPlayerState(lockedRoom, player.id, typeof body.targetPlayerId === 'string' ? body.targetPlayerId : '');
+          break;
+        case 'start':
+          actionResult = startGameState(lockedRoom, player.id);
+          break;
+        case 'bid':
+          if (typeof body.amount !== 'number' || !Number.isFinite(body.amount)) throw new ApiError(400, 'Bid amount must be a valid number.');
+          actionResult = placeBidState(lockedRoom, player.id, body.amount);
+          break;
+        case 'next':
+          actionResult = nextItemState(lockedRoom, player.id);
+          break;
+        case 'toggle_pause':
+          actionResult = togglePauseState(lockedRoom, player.id);
+          break;
+        case 'close_early':
+          actionResult = lockedRoom.hostId === player.id
+            ? closeCurrentAuctionState(lockedRoom)
+            : { ok: false, error: 'Only the host can close the lot early.' };
+          break;
+        case 'end_early':
+          actionResult = endGameEarlyState(lockedRoom, player.id);
+          break;
+        case 'reset':
+          actionResult = resetToLobbyState(lockedRoom, player.id);
+          break;
+        default:
+          throw new ApiError(400, 'Unknown room action.');
+      }
+      return actionResult;
     });
+
+    if (!result.ok) return sendJson(res, 400, { ok: false, error: result.error, data: publicRoom(room) });
+    return sendJson(res, 200, { ok: true, data: publicRoom(room) });
+  } catch (error) {
+    const status = error instanceof ApiError ? error.status : 500;
+    if (status === 500) console.error('API /api/room error:', error);
+    return sendJson(res, status, { ok: false, error: error instanceof Error ? error.message : 'Internal server error.' });
   }
 }

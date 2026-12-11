@@ -18,29 +18,36 @@ import {
 } from './lib/socket';
 
 export function App() {
+  const urlParams = new URLSearchParams(window.location.search);
+  const inviteCode = urlParams.get('room')?.toUpperCase() || '';
+  const saved = loadSession();
   const [room, setRoom] = useState<RoomState | null>(null);
   const [playerId, setPlayerId] = useState<string | null>(null);
+  const [sessionToken, setSessionToken] = useState<string | null>(saved?.sessionToken || null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [bidError, setBidError] = useState<string | null>(null);
 
-  const urlParams = new URLSearchParams(window.location.search);
-  const inviteCode = urlParams.get('room')?.toUpperCase() || '';
-  const saved = loadSession();
-
   const syncRoom = useCallback(
-    async (code: string, currentPlayerId: string) => {
-      const res = await fetchRoomState(code);
+    async (code: string, currentPlayerId: string, token: string) => {
+      const res = await fetchRoomState(code, token);
       if (res.ok && res.data) {
         const stillInRoom = res.data.players.some((p) => p.id === currentPlayerId);
         if (!stillInRoom) {
           clearSession();
           setRoom(null);
           setPlayerId(null);
+          setSessionToken(null);
           setError('You were removed from the room.');
           return;
         }
         setRoom(res.data);
+      } else if (res.error?.includes('room session')) {
+        clearSession();
+        setRoom(null);
+        setPlayerId(null);
+        setSessionToken(null);
+        setError('Your room session expired. Join the room again to continue.');
       }
     },
     [],
@@ -48,22 +55,36 @@ export function App() {
 
   // Attempt auto-reconnect on mount
   useEffect(() => {
-    if (saved && (!inviteCode || inviteCode === saved.roomCode)) {
-      postRoomAction<{ roomCode: string; playerId: string; state: RoomState }>({
+    if (saved && !saved.sessionToken) {
+      clearSession();
+      setSessionToken(null);
+    }
+    if (saved?.sessionToken && (!inviteCode || inviteCode === saved.roomCode)) {
+      postRoomAction<{ roomCode: string; playerId: string; sessionToken: string; state: RoomState }>({
         action: 'join',
         payload: {
           roomCode: saved.roomCode,
           playerName: saved.playerName,
           playerAvatar: saved.playerAvatar,
           playerColor: saved.playerColor,
-          reconnectPlayerId: saved.playerId,
+          reconnectToken: saved.sessionToken,
         } satisfies JoinRoomPayload,
       }).then((res) => {
         if (res.ok && res.data) {
+          saveSession({
+            roomCode: res.data.roomCode,
+            playerId: res.data.playerId,
+            sessionToken: res.data.sessionToken,
+            playerName: saved.playerName,
+            playerAvatar: saved.playerAvatar,
+            playerColor: saved.playerColor,
+          });
           setRoom(res.data.state);
           setPlayerId(res.data.playerId);
+          setSessionToken(res.data.sessionToken);
         } else {
           clearSession();
+          setSessionToken(null);
         }
       });
     }
@@ -71,7 +92,7 @@ export function App() {
 
   // Poll room state in real time while in a room
   useEffect(() => {
-    if (!room?.code || !playerId) return;
+    if (!room?.code || !playerId || !sessionToken) return;
 
     const intervalMs =
       room.phase === 'bidding' || room.phase === 'item_sold'
@@ -81,11 +102,11 @@ export function App() {
           : 3000;
 
     const id = setInterval(() => {
-      void syncRoom(room.code, playerId);
+      void syncRoom(room.code, playerId, sessionToken);
     }, intervalMs);
 
     return () => clearInterval(id);
-  }, [room?.code, room?.phase, playerId, syncRoom]);
+  }, [room?.code, room?.phase, playerId, sessionToken, syncRoom]);
 
   const handleCreateRoom = async (payload: CreateRoomPayload) => {
     setLoading(true);
@@ -93,6 +114,7 @@ export function App() {
     const res = await postRoomAction<{
       roomCode: string;
       playerId: string;
+      sessionToken: string;
       state: RoomState;
     }>({
       action: 'create',
@@ -108,11 +130,13 @@ export function App() {
     saveSession({
       roomCode: res.data.roomCode,
       playerId: res.data.playerId,
+      sessionToken: res.data.sessionToken,
       playerName: payload.playerName,
       playerAvatar: payload.playerAvatar,
       playerColor: payload.playerColor,
     });
     setPlayerId(res.data.playerId);
+    setSessionToken(res.data.sessionToken);
     setRoom(res.data.state);
   };
 
@@ -122,6 +146,7 @@ export function App() {
     const res = await postRoomAction<{
       roomCode: string;
       playerId: string;
+      sessionToken: string;
       state: RoomState;
     }>({
       action: 'join',
@@ -137,11 +162,13 @@ export function App() {
     saveSession({
       roomCode: res.data.roomCode,
       playerId: res.data.playerId,
+      sessionToken: res.data.sessionToken,
       playerName: payload.playerName,
       playerAvatar: payload.playerAvatar,
       playerColor: payload.playerColor,
     });
     setPlayerId(res.data.playerId);
+    setSessionToken(res.data.sessionToken);
     setRoom(res.data.state);
   };
 
@@ -150,17 +177,24 @@ export function App() {
     extra: Record<string, unknown> = {},
     onErr?: (msg: string) => void,
   ) => {
-    if (!room || !playerId) return;
+    if (!room || !playerId || !sessionToken) return;
     const res = await postRoomAction<RoomState>({
       action,
       roomCode: room.code,
-      playerId,
+      sessionToken,
       ...extra,
     });
     if (res.data) {
       setRoom(res.data);
     }
     if (!res.ok) {
+      if (res.error?.includes('session')) {
+        clearSession();
+        setSessionToken(null);
+        setPlayerId(null);
+        setRoom(null);
+        setError('Your room session expired. Join the room again to continue.');
+      }
       onErr?.(res.error || 'Action failed.');
     }
   };
@@ -169,6 +203,7 @@ export function App() {
     clearSession();
     setRoom(null);
     setPlayerId(null);
+    setSessionToken(null);
     setError(null);
     window.history.replaceState({}, '', '/');
   };

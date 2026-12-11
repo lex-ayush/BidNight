@@ -1,4 +1,5 @@
 import { nanoid } from 'nanoid';
+import { randomInt } from 'node:crypto';
 import type {
   ActivityEvent,
   CreateRoomPayload,
@@ -12,7 +13,7 @@ export function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
   for (let i = 0; i < 6; i++) {
-    code += chars[Math.floor(Math.random() * chars.length)];
+    code += chars[randomInt(chars.length)];
   }
   return code;
 }
@@ -39,7 +40,7 @@ export function createRoomState(
   code: string,
   payload: CreateRoomPayload,
 ): { room: RoomState; playerId: string } {
-  const playerId = nanoid(10);
+  const playerId = nanoid(24);
   const startingBalance = Math.max(
     100,
     Math.round(payload.config.startingCurrency),
@@ -109,7 +110,7 @@ export function joinRoomState(
     return { ok: false, error: 'This game has already concluded.' };
   }
 
-  const playerId = nanoid(10);
+  const playerId = nanoid(24);
   const player: Player = {
     id: playerId,
     name: payload.playerName.trim() || `Player ${room.players.length + 1}`,
