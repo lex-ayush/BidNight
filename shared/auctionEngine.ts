@@ -196,6 +196,15 @@ export function kickPlayerState(
   return { ok: true };
 }
 
+export function leaveRoomState(room: RoomState, playerId: string): { ok: true } | { ok: false; error: string } {
+  if (playerId === room.hostId) return { ok: false, error: 'The host cannot leave the room.' };
+  const index = room.players.findIndex((player) => player.id === playerId);
+  if (index < 0) return { ok: false, error: 'Player not found.' };
+  const [player] = room.players.splice(index, 1);
+  addActivity(room, 'leave', `${player.name} left the room.`);
+  return { ok: true };
+}
+
 export function startGameState(
   room: RoomState,
   playerId: string,

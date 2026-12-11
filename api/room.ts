@@ -8,6 +8,7 @@ import {
   generateRoomCode,
   joinRoomState,
   kickPlayerState,
+  leaveRoomState,
   nextItemState,
   placeBidState,
   resetToLobbyState,
@@ -447,6 +448,9 @@ export default async function handler(
           break;
         case 'kick':
           actionResult = kickPlayerState(lockedRoom, player.id, typeof body.targetPlayerId === 'string' ? body.targetPlayerId : '');
+          break;
+        case 'leave':
+          actionResult = leaveRoomState(lockedRoom, player.id);
           break;
         case 'start':
           actionResult = startGameState(lockedRoom, player.id);

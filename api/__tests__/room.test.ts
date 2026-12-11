@@ -82,3 +82,18 @@ test('production room API rejects invalid sessions and oversized chat messages',
   const invalid = await invoke(request('POST', '/api/room', { action: 'chat', roomCode, sessionToken, message: 'x'.repeat(241) }));
   assert.equal(invalid.status, 400);
 });
+
+test('production room API lets a non-host leave and prevents the host from leaving', async () => {
+  configureRoomRedisForTests(new FakeRedis() as unknown as Redis);
+  const created = await invoke(request('POST', '/api/room', { action: 'create', payload: {
+    playerName: 'Host', playerAvatar: '⚡', playerColor: '#8b5cf6', config: createSuperheroTemplate(),
+  } }));
+  const { roomCode, sessionToken: hostToken } = created.data;
+  const joined = await invoke(request('POST', '/api/room', { action: 'join', payload: { roomCode, playerName: 'Guest', playerAvatar: '🦅', playerColor: '#06b6d4' } }));
+  const { sessionToken } = joined.data;
+  const left = await invoke(request('POST', '/api/room', { action: 'leave', roomCode, sessionToken }));
+  assert.equal(left.ok, true);
+  assert.equal(left.data.players.length, 1);
+  const hostLeave = await invoke(request('POST', '/api/room', { action: 'leave', roomCode, sessionToken: hostToken }));
+  assert.equal(hostLeave.status, 400);
+});

@@ -279,6 +279,13 @@ export function App() {
         onEndGameEarly={async () => {
           await runAction('end_early');
         }}
+        onLeaveRoom={async () => {
+          if (room && playerId && sessionToken) {
+            const res = await postRoomAction<RoomState>({ action: 'leave', roomCode: room.code, sessionToken });
+            if (!res.ok) { setError(res.error || 'Could not leave the room.'); return; }
+          }
+          handleLeave();
+        }}
         onUpdateIdentity={async (title: string) => {
           await runAction('update_identity', { identityTitle: title });
         }}

@@ -8,6 +8,7 @@ import {
   FastForward,
   Flag,
   Gavel,
+  LogOut,
   Pause,
   Play,
   Sparkles,
@@ -25,6 +26,7 @@ interface LiveAuctionViewProps {
   onTogglePause: () => Promise<void>;
   onCloseEarly: () => Promise<void>;
   onEndGameEarly: () => Promise<void>;
+  onLeaveRoom: () => Promise<void>;
   onUpdateIdentity: (title: string) => Promise<void>;
   onChat: (message: string) => Promise<void>;
   bidError: string | null;
@@ -38,6 +40,7 @@ export function LiveAuctionView({
   onTogglePause,
   onCloseEarly,
   onEndGameEarly,
+  onLeaveRoom,
   onUpdateIdentity,
   onChat,
   bidError,
@@ -50,8 +53,6 @@ export function LiveAuctionView({
   const [editingHeroTitle, setEditingHeroTitle] = useState(false);
   const [chatDraft, setChatDraft] = useState('');
   const [speechEnabled, setSpeechEnabled] = useState(() => localStorage.getItem('bidnight-tts-enabled') !== 'false');
-  const [speechVoice, setSpeechVoice] = useState(() => localStorage.getItem('bidnight-tts-voice') || '');
-  const [speechVoices, setSpeechVoices] = useState<SpeechSynthesisVoice[]>([]);
   const lastSpoken = useRef(room.activity[0]?.id);
   const gavelAudio = useRef<HTMLAudioElement | null>(null);
 
@@ -62,15 +63,6 @@ export function LiveAuctionView({
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = 0.94;
     utterance.pitch = 1.02;
-    const voices = synth.getVoices().filter((voice) => voice.lang.toLowerCase().startsWith('en'));
-    const isMac = /Macintosh|Mac OS X/.test(navigator.userAgent);
-    const selected = voices.find((voice) => voice.voiceURI === speechVoice);
-    if (selected) utterance.voice = selected;
-    else if (isMac) {
-      const preferred = voices.find((voice) => /enhanced|premium|natural/i.test(voice.name))
-        ?? voices.find((voice) => /ava|samantha|allison|zoe/i.test(voice.name));
-      if (preferred) utterance.voice = preferred;
-    }
     synth.cancel();
     synth.speak(utterance);
   };
@@ -90,15 +82,6 @@ export function LiveAuctionView({
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 100);
     return () => clearInterval(id);
-  }, []);
-
-  useEffect(() => {
-    const synth = window.speechSynthesis;
-    if (!synth) return;
-    const loadVoices = () => setSpeechVoices(synth.getVoices());
-    loadVoices();
-    synth.addEventListener('voiceschanged', loadVoices);
-    return () => synth.removeEventListener('voiceschanged', loadVoices);
   }, []);
 
   useEffect(() => {
@@ -132,7 +115,7 @@ export function LiveAuctionView({
       gavel.onended = say;
       void gavel.play().catch(say);
     } else say();
-  }, [room.activity, speechEnabled, speechVoice]);
+  }, [room.activity, speechEnabled]);
 
   // Reset custom bid input when lot or current bid changes
   useEffect(() => {
@@ -184,6 +167,10 @@ export function LiveAuctionView({
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
+          <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-300">
+            <input type="checkbox" checked={speechEnabled} onChange={(e) => { const enabled = e.target.checked; setSpeechEnabled(enabled); localStorage.setItem('bidnight-tts-enabled', String(enabled)); if (!enabled) window.speechSynthesis?.cancel(); }} />
+            Speak activity
+          </label>
           {/* Player Balance Pill */}
           <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35">
             <span className="text-xs text-emerald-200 font-medium">Balance:</span>
@@ -234,6 +221,11 @@ export function LiveAuctionView({
                 End Game
               </button>
             </div>
+          )}
+          {!isHost && (
+            <button type="button" onClick={onLeaveRoom} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 transition cursor-pointer">
+              <LogOut className="w-3.5 h-3.5" /> Leave Room
+            </button>
           )}
         </div>
       </header>
@@ -744,19 +736,7 @@ export function LiveAuctionView({
                 )}
 
                 <div className="pt-3 border-t border-white/10">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Room Activity</div>
-                    <div className="flex items-center gap-2">
-                      <label className="flex items-center gap-1.5 text-[10px] text-slate-400">
-                        <input type="checkbox" checked={speechEnabled} onChange={(e) => { const enabled = e.target.checked; setSpeechEnabled(enabled); localStorage.setItem('bidnight-tts-enabled', String(enabled)); if (!enabled) window.speechSynthesis?.cancel(); }} />
-                        Speak activity
-                      </label>
-                      <select aria-label="Speech voice" value={speechVoice} onChange={(e) => { setSpeechVoice(e.target.value); localStorage.setItem('bidnight-tts-voice', e.target.value); }} className="max-w-32 rounded bg-black/30 px-1.5 py-1 text-[10px] text-slate-300" disabled={!speechVoices.length}>
-                        <option value="">Auto voice</option>
-                        {speechVoices.map((voice) => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} ({voice.lang})</option>)}
-                      </select>
-                    </div>
-                  </div>
+                  <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Room Activity</div>
                   <div className="space-y-1.5">
                     {room.activity.slice(0, 12).map((ev) => (
                       <div key={ev.id} className="text-xs text-slate-400">
