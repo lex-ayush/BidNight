@@ -44,7 +44,7 @@ export function LiveAuctionView({
 }: LiveAuctionViewProps) {
   const [now, setNow] = useState(() => Date.now());
   const [customBid, setCustomBid] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<'collection' | 'players' | 'feed'>('collection');
+  const [activeTab, setActiveTab] = useState<'collection' | 'chat' | 'players' | 'feed'>('collection');
   const [inspectedPlayer, setInspectedPlayer] = useState<Player | null>(null);
   const [heroTitleInput, setHeroTitleInput] = useState('');
   const [editingHeroTitle, setEditingHeroTitle] = useState(false);
@@ -430,9 +430,9 @@ export function LiveAuctionView({
           </div>
         </div>
 
-        {/* Right Column: Tabs for My Collection, Players, Live Feed */}
+        {/* Right Column: Collection, chat, players, and live bids */}
         <div className="lg:col-span-5 bg-[#121324] border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col h-[600px] shadow-xl">
-          <div className="grid grid-cols-3 gap-1.5 bg-[#090a14] p-1 rounded-xl border border-white/10 mb-4">
+          <div className="grid grid-cols-4 gap-1 bg-[#090a14] p-1 rounded-xl border border-white/10 mb-4">
             <button
               type="button"
               onClick={() => setActiveTab('collection')}
@@ -443,6 +443,13 @@ export function LiveAuctionView({
               }`}
             >
               My {room.config.mode === 'superhero' ? 'Hero' : 'Collection'} ({me.acquiredItems.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('chat')}
+              className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${activeTab === 'chat' ? 'bg-violet-600 text-white' : 'text-slate-400 hover:text-white'}`}
+            >
+              Chat ({room.chat.length})
             </button>
             <button
               type="button"
@@ -682,12 +689,19 @@ export function LiveAuctionView({
                       </div>
                     ))}
                   </div>
-                  <form className="mt-3 flex gap-2" onSubmit={async (e) => { e.preventDefault(); const m = chatDraft.trim(); if (m) { await onChat(m); setChatDraft(''); } }}>
-                    <input aria-label="Chat message" maxLength={240} value={chatDraft} onChange={(e) => setChatDraft(e.target.value)} placeholder="Message the room" className="min-w-0 flex-1 rounded-lg bg-black/30 px-3 py-2 text-xs text-white" />
-                    <button className="rounded-lg bg-violet-600 px-3 text-xs font-bold text-white">Send</button>
-                  </form>
-                  <div className="mt-2 max-h-24 space-y-1 overflow-y-auto">{room.chat.slice(-8).map((m) => <p key={m.id} className="text-xs text-slate-300"><b>{m.playerName}:</b> {m.message}</p>)}</div>
                 </div>
+              </div>
+            )}
+
+            {activeTab === 'chat' && (
+              <div className="flex h-full min-h-0 flex-col gap-3">
+                <div className="flex-1 space-y-2 overflow-y-auto">
+                  {room.chat.length === 0 ? <p className="py-8 text-center text-sm text-slate-500">No messages yet. Say hello.</p> : room.chat.map((m) => <p key={m.id} className="break-words rounded-lg bg-[#0b0c16] px-3 py-2 text-sm text-slate-300"><b className="text-white">{m.playerName}</b><span className="ml-2 text-xs text-slate-500">{new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><br />{m.message}</p>)}
+                </div>
+                <form className="flex gap-2 border-t border-white/10 pt-3" onSubmit={async (e) => { e.preventDefault(); const m = chatDraft.trim(); if (m) { await onChat(m); setChatDraft(''); } }}>
+                  <input aria-label="Chat message" maxLength={240} value={chatDraft} onChange={(e) => setChatDraft(e.target.value)} placeholder="Message the room" className="min-w-0 flex-1 rounded-lg bg-black/30 px-3 py-2 text-xs text-white" />
+                  <button className="rounded-lg bg-violet-600 px-3 text-xs font-bold text-white">Send</button>
+                </form>
               </div>
             )}
           </div>
