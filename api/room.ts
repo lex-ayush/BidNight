@@ -414,8 +414,8 @@ export default async function handler(
       throw new ApiError(401, 'A valid room session is required.');
     }
     await Promise.all([
-      enforceLimit(`ip:${ip}`, 1800, 60_000),
-      enforceLimit(`session:${hashToken(sessionToken)}`, 120, 60_000),
+      enforceLimit(`ip:${ip}`, 6000, 60_000),
+      enforceLimit(`session:${hashToken(sessionToken)}`, 600, 60_000),
     ]);
 
     const { room, result } = await mutateRoom(roomCode, (lockedRoom) => {
