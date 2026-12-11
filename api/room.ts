@@ -435,8 +435,18 @@ export default async function handler(
       switch (action) {
         case 'chat': {
           const message = boundedString(body.message, 'Chat message', 1, 240);
-          lockedRoom.chat.push({ id: randomBytes(8).toString('hex'), playerId: player.id, playerName: player.name, message, timestamp: Date.now() });
-          if (lockedRoom.chat.length > 100) lockedRoom.chat.splice(0, lockedRoom.chat.length - 100);
+          const timestamp = Date.now();
+          const normalizedMessage = message.toLowerCase();
+          const isRecentDuplicate = lockedRoom.chat.some((previous) =>
+            previous.playerId === player.id &&
+            previous.message.toLowerCase() === normalizedMessage &&
+            timestamp - previous.timestamp >= 0 &&
+            timestamp - previous.timestamp < 2000,
+          );
+          if (!isRecentDuplicate) {
+            lockedRoom.chat.push({ id: randomBytes(8).toString('hex'), playerId: player.id, playerName: player.name, message, timestamp });
+            if (lockedRoom.chat.length > 100) lockedRoom.chat.splice(0, lockedRoom.chat.length - 100);
+          }
           actionResult = { ok: true };
           break;
         }

@@ -49,6 +49,8 @@ export function LiveAuctionView({
   const [customBid, setCustomBid] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'chat' | 'collection' | 'lineup' | 'players' | 'feed'>('chat');
   const [hasUnreadChat, setHasUnreadChat] = useState(false);
+  const [hasUnreadPlayers, setHasUnreadPlayers] = useState(false);
+  const [hasUnreadCollection, setHasUnreadCollection] = useState(false);
   const [inspectedPlayer, setInspectedPlayer] = useState<Player | null>(null);
   const [heroTitleInput, setHeroTitleInput] = useState('');
   const [editingHeroTitle, setEditingHeroTitle] = useState(false);
@@ -57,6 +59,8 @@ export function LiveAuctionView({
   const lastSpoken = useRef(room.activity[0]?.id);
   const newestChatId = room.chat.at(-1)?.id;
   const lastSeenChatId = useRef(newestChatId);
+  const seenPlayerIds = useRef(new Set(room.players.map((player) => player.id)));
+  const seenAcquiredItemIds = useRef(new Set(room.players.flatMap((player) => player.acquiredItems.map((item) => item.id))));
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const gavelAudio = useRef<HTMLAudioElement | null>(null);
 
@@ -96,6 +100,20 @@ export function LiveAuctionView({
       requestAnimationFrame(() => chatScrollRef.current?.scrollTo({ top: chatScrollRef.current.scrollHeight, behavior: 'smooth' }));
     } else setHasUnreadChat(true);
   }, [newestChatId, activeTab]);
+
+  useEffect(() => {
+    const currentPlayerIds = new Set(room.players.map((player) => player.id));
+    const joinedPlayers = [...currentPlayerIds].some((id) => !seenPlayerIds.current.has(id));
+    seenPlayerIds.current = currentPlayerIds;
+    if (activeTab === 'players') setHasUnreadPlayers(false);
+    else if (joinedPlayers) setHasUnreadPlayers(true);
+
+    const currentAcquiredItemIds = new Set(room.players.flatMap((player) => player.acquiredItems.map((item) => item.id)));
+    const newPurchase = [...currentAcquiredItemIds].some((id) => !seenAcquiredItemIds.current.has(id));
+    seenAcquiredItemIds.current = currentAcquiredItemIds;
+    if (activeTab === 'collection') setHasUnreadCollection(false);
+    else if (newPurchase) setHasUnreadCollection(true);
+  }, [room.players, activeTab]);
 
   useEffect(() => {
     if (activeTab === 'chat') requestAnimationFrame(() => chatScrollRef.current?.scrollTo({ top: chatScrollRef.current.scrollHeight }));
@@ -496,26 +514,26 @@ export function LiveAuctionView({
             <button type="button" onClick={() => { setActiveTab('chat'); setHasUnreadChat(false); }} className={`relative py-2 rounded-lg text-xs font-bold transition cursor-pointer ${activeTab === 'chat' ? 'bg-violet-600 text-white' : 'text-slate-400 hover:text-white'}`}>Chat{hasUnreadChat && <span aria-label="Unread messages" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500" />}</button>
             <button
               type="button"
-              onClick={() => setActiveTab('collection')}
-              className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+              onClick={() => { setActiveTab('collection'); setHasUnreadCollection(false); }}
+              className={`relative py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
                 activeTab === 'collection'
                   ? 'bg-violet-600 text-white'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              My {room.config.mode === 'superhero' ? 'Hero' : 'Collection'}
+              My {room.config.mode === 'superhero' ? 'Hero' : 'Collection'}{hasUnreadCollection && <span aria-label="Unread purchases" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500" />}
             </button>
             <button type="button" onClick={() => setActiveTab('lineup')} className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${activeTab === 'lineup' ? 'bg-violet-600 text-white' : 'text-slate-400 hover:text-white'}`}>Auction Lineup</button>
             <button
               type="button"
-              onClick={() => setActiveTab('players')}
-              className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+              onClick={() => { setActiveTab('players'); setHasUnreadPlayers(false); }}
+              className={`relative py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
                 activeTab === 'players'
                   ? 'bg-violet-600 text-white'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              Players
+              Players{hasUnreadPlayers && <span aria-label="New players" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500" />}
             </button>
             <button
               type="button"
