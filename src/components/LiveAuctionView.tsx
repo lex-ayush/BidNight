@@ -60,7 +60,7 @@ export function LiveAuctionView({
   const newestChatId = room.chat.at(-1)?.id;
   const lastSeenChatId = useRef(newestChatId);
   const seenPlayerIds = useRef(new Set(room.players.map((player) => player.id)));
-  const seenAcquiredItemIds = useRef(new Set(room.players.flatMap((player) => player.acquiredItems.map((item) => item.id))));
+  const seenAcquiredItemIds = useRef(new Set(room.players.find((player) => player.id === playerId)?.acquiredItems.map((item) => item.id) ?? []));
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const gavelAudio = useRef<HTMLAudioElement | null>(null);
 
@@ -108,12 +108,12 @@ export function LiveAuctionView({
     if (activeTab === 'players') setHasUnreadPlayers(false);
     else if (joinedPlayers) setHasUnreadPlayers(true);
 
-    const currentAcquiredItemIds = new Set(room.players.flatMap((player) => player.acquiredItems.map((item) => item.id)));
+    const currentAcquiredItemIds = new Set(room.players.find((player) => player.id === playerId)?.acquiredItems.map((item) => item.id) ?? []);
     const newPurchase = [...currentAcquiredItemIds].some((id) => !seenAcquiredItemIds.current.has(id));
     seenAcquiredItemIds.current = currentAcquiredItemIds;
     if (activeTab === 'collection') setHasUnreadCollection(false);
     else if (newPurchase) setHasUnreadCollection(true);
-  }, [room.players, activeTab]);
+  }, [room.players, activeTab, playerId]);
 
   useEffect(() => {
     if (activeTab === 'chat') requestAnimationFrame(() => chatScrollRef.current?.scrollTo({ top: chatScrollRef.current.scrollHeight }));
