@@ -74,12 +74,9 @@ export function LiveAuctionView({
     lastSpoken.current = event.id;
     const say = () => window.speechSynthesis?.speak(new SpeechSynthesisUtterance(event.message));
     if (event.type === 'sold') {
-      try {
-        const ctx = new AudioContext(); const osc = ctx.createOscillator(); const gain = ctx.createGain();
-        osc.type = 'triangle'; osc.frequency.setValueAtTime(880, ctx.currentTime); osc.frequency.exponentialRampToValueAtTime(160, ctx.currentTime + .24);
-        gain.gain.setValueAtTime(.25, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + .26);
-        osc.connect(gain); gain.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + .26); window.setTimeout(say, 280);
-      } catch { say(); }
+      const gavel = new Audio('/Gavel-sound-effect.mp3');
+      gavel.onended = say;
+      void gavel.play().catch(say);
     } else say();
   }, [room.activity]);
 
