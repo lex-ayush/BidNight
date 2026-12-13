@@ -15,6 +15,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import type { Player, RoomState } from '../../shared/types';
+import { getLotCountdownAudio } from '../lib/audio';
 import { ItemVisual } from './ItemVisual';
 import { PlayerAvatar } from './PlayerAvatar';
 
@@ -57,12 +58,14 @@ export function LiveAuctionView({
   const [chatDraft, setChatDraft] = useState('');
   const [speechEnabled, setSpeechEnabled] = useState(() => localStorage.getItem('bidnight-tts-enabled') !== 'false');
   const lastSpoken = useRef(room.activity[0]?.id);
+  const pendingStartSpeechTimer = useRef<number | null>(null);
   const newestChatId = room.chat.at(-1)?.id;
   const lastSeenChatId = useRef(newestChatId);
   const seenPlayerIds = useRef(new Set(room.players.map((player) => player.id)));
   const seenAcquiredItemIds = useRef(new Set(room.players.find((player) => player.id === playerId)?.acquiredItems.map((item) => item.id) ?? []));
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const gavelAudio = useRef<HTMLAudioElement | null>(null);
+  const lastCountdownKey = useRef('');
 
   const speak = (text: string) => {
     if (!speechEnabled) return;
@@ -123,14 +126,15 @@ export function LiveAuctionView({
     const audio = new Audio('/Gavel-sound-effect.mp3');
     audio.preload = 'auto';
     gavelAudio.current = audio;
-    const unlock = () => {
-      audio.muted = true;
-      void audio.play().then(() => {
-        audio.pause();
-        audio.currentTime = 0;
-        audio.muted = false;
-      }).catch(() => { audio.muted = false; });
+    const unlockAudio = (element: HTMLAudioElement) => {
+      element.muted = true;
+      void element.play().then(() => {
+        element.pause();
+        element.currentTime = 0;
+        element.muted = false;
+      }).catch(() => { element.muted = false; });
     };
+    const unlock = () => unlockAudio(audio);
     window.addEventListener('pointerdown', unlock, { once: true, capture: true });
     window.addEventListener('keydown', unlock, { once: true, capture: true });
     return () => {
@@ -140,17 +144,43 @@ export function LiveAuctionView({
   }, []);
 
   useEffect(() => {
+    const audio = getLotCountdownAudio();
+    if (room.phase !== 'bidding' || room.paused) {
+      if (audio) { audio.pause(); audio.currentTime = 0; }
+      return;
+    }
+    if (!room.lotStartsAt || now >= room.lotStartsAt) return;
+    const key = `${room.currentItemIndex}:${room.lotStartsAt}`;
+    if (lastCountdownKey.current === key) return;
+    lastCountdownKey.current = key;
+    if (!audio) return;
+    audio.currentTime = 0;
+    void audio.play().catch(() => undefined);
+  }, [room.currentItemIndex, room.lotStartsAt, room.phase, room.paused, now]);
+
+  useEffect(() => {
     const event = room.activity[0];
+    if (!speechEnabled && pendingStartSpeechTimer.current !== null) {
+      window.clearTimeout(pendingStartSpeechTimer.current);
+      pendingStartSpeechTimer.current = null;
+    }
     if (!event || event.id === lastSpoken.current) return;
     lastSpoken.current = event.id;
+    if (pendingStartSpeechTimer.current !== null) window.clearTimeout(pendingStartSpeechTimer.current);
     const say = () => speak(event.message);
     if (event.type === 'sold') {
       const gavel = gavelAudio.current ?? new Audio('/Gavel-sound-effect.mp3');
       gavel.currentTime = 0;
       gavel.onended = say;
       void gavel.play().catch(say);
+    } else if (event.type === 'start' && room.lotStartsAt && room.lotStartsAt > Date.now()) {
+      pendingStartSpeechTimer.current = window.setTimeout(say, room.lotStartsAt - Date.now());
     } else say();
-  }, [room.activity, speechEnabled]);
+  }, [room.activity, room.lotStartsAt, speechEnabled]);
+
+  useEffect(() => () => {
+    if (pendingStartSpeechTimer.current !== null) window.clearTimeout(pendingStartSpeechTimer.current);
+  }, []);
 
   // Reset custom bid input when lot or current bid changes
   useEffect(() => {
@@ -160,9 +190,16 @@ export function LiveAuctionView({
   const remainingMs = room.paused
     ? room.remainingPausedMs ?? 0
     : room.endsAt
-      ? Math.max(0, room.endsAt - now)
+      ? Math.max(0, room.endsAt - Math.max(now, room.lotStartsAt ?? now))
       : 0;
   const remainingSec = Math.ceil(remainingMs / 1000);
+  const countdownRemainingMs = room.paused
+    ? room.remainingPausedStartMs ?? 0
+    : room.lotStartsAt
+      ? Math.max(0, room.lotStartsAt - now)
+      : 0;
+  const countdownNumber = Math.ceil(countdownRemainingMs / 1000);
+  const lotCountdownActive = room.phase === 'bidding' && countdownNumber > 0;
   const totalMs = room.config.auctionDurationSec * 1000;
   const progressPct = Math.min(100, Math.max(0, (remainingMs / totalMs) * 100));
 
@@ -268,7 +305,7 @@ export function LiveAuctionView({
       {/* Main Split Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left/Center: Live Auction Stage */}
-        <div className="lg:col-span-7 space-y-5">
+        <div className="auction-play-area lg:col-span-7 space-y-5">
           {/* Item Spotlight Card */}
           <div className="auction-stage relative bg-gradient-to-br from-[#16172e] to-[#0f101f] border border-white/15 rounded-2xl p-5 sm:p-6 shadow-2xl overflow-hidden">
             {/* Timer Bar */}
@@ -406,7 +443,7 @@ export function LiveAuctionView({
                     { label: `+100 (${'$'}${minRequiredBid + 100})`, amount: minRequiredBid + 100 },
                   ].map((btn) => {
                     const disabled =
-                      room.paused || isLeading || me.balance < btn.amount;
+                      lotCountdownActive || room.paused || isLeading || me.balance < btn.amount;
                     return (
                       <button
                         key={btn.label}
@@ -437,7 +474,7 @@ export function LiveAuctionView({
                   </div>
                   <button
                     type="submit"
-                    disabled={room.paused || isLeading || !canAffordMin}
+                    disabled={lotCountdownActive || room.paused || isLeading || !canAffordMin}
                     className="px-6 py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-violet-600 to-pink-600 hover:from-violet-500 hover:to-pink-500 text-white shadow-lg shadow-pink-600/25 transition inline-flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Gavel className="w-4 h-4" />
@@ -506,6 +543,20 @@ export function LiveAuctionView({
               )
             )}
           </div>
+          {lotCountdownActive && (
+            <div className="auction-countdown-overlay" aria-live="assertive" aria-label={`Lot begins in ${countdownNumber}`}>
+              <div className="auction-countdown-card">
+                <span className="auction-countdown-kicker">LOT {String(room.currentItemIndex + 1).padStart(2, '0')} · GET READY</span>
+                <span key={countdownNumber} className="auction-count-number">{countdownNumber}</span>
+                <span className="auction-countdown-caption">Bidding opens in a moment</span>
+                <div className="auction-count-preview">
+                  <ItemVisual item={currentItem} size="sm" />
+                  <div><span>UP NEXT</span><b>{currentItem.name}</b></div>
+                  <div className="auction-count-price"><span>BASE PRICE</span><b>${currentItem.startingBid}</b></div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Column: Room tabs */}

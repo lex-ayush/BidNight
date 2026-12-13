@@ -129,8 +129,10 @@ export class RoomManager {
       highestBidderId: null,
       bidHistory: [],
       endsAt: null,
+      lotStartsAt: null,
       paused: false,
       remainingPausedMs: null,
+      remainingPausedStartMs: null,
       soldSummary: null,
       activity: [],
       chat: [],
@@ -294,7 +296,9 @@ export class RoomManager {
     room.soldSummary = null;
     room.paused = false;
     room.remainingPausedMs = null;
-    room.endsAt = Date.now() + room.config.auctionDurationSec * 1000;
+    room.remainingPausedStartMs = null;
+    room.lotStartsAt = Date.now() + 3000;
+    room.endsAt = room.lotStartsAt + room.config.auctionDurationSec * 1000;
 
     const firstItem = room.config.items[0];
     this.addActivity(room, 'start', `Auction started! Lot #1: ${firstItem.name}`);
@@ -312,6 +316,9 @@ export class RoomManager {
     if (!room) return { ok: false, error: 'Room not found.' };
     if (room.phase !== 'bidding') return { ok: false, error: 'No active auction right now.' };
     if (room.paused) return { ok: false, error: 'Auction is currently paused.' };
+    if (room.lotStartsAt && Date.now() < room.lotStartsAt) {
+      return { ok: false, error: 'The lot is about to begin. Please wait for the countdown.' };
+    }
     if (room.endsAt !== null && Date.now() >= room.endsAt) {
       this.closeCurrentAuction(room.code);
       return { ok: false, error: 'Time expired! This lot has just closed.' };
@@ -437,8 +444,10 @@ export class RoomManager {
 
     room.phase = 'item_sold';
     room.endsAt = null;
+    room.lotStartsAt = null;
     room.paused = false;
     room.remainingPausedMs = null;
+    room.remainingPausedStartMs = null;
 
     this.broadcast(room);
     return { ok: true };
@@ -458,6 +467,9 @@ export class RoomManager {
       room.phase = 'finished';
       room.soldSummary = null;
       room.endsAt = null;
+      room.lotStartsAt = null;
+      room.remainingPausedMs = null;
+      room.remainingPausedStartMs = null;
       this.addActivity(room, 'finish', 'All auctions complete! Viewing final collections.');
       this.broadcast(room);
       return { ok: true };
@@ -471,7 +483,9 @@ export class RoomManager {
     room.phase = 'bidding';
     room.paused = false;
     room.remainingPausedMs = null;
-    room.endsAt = Date.now() + room.config.auctionDurationSec * 1000;
+    room.remainingPausedStartMs = null;
+    room.lotStartsAt = Date.now() + 3000;
+    room.endsAt = room.lotStartsAt + room.config.auctionDurationSec * 1000;
 
     const nextLot = room.config.items[nextIdx];
     this.addActivity(room, 'start', `Lot #${nextIdx + 1}: ${nextLot.name} is now live!`);
@@ -490,15 +504,26 @@ export class RoomManager {
     if (room.phase !== 'bidding') return { ok: false, error: 'Can only pause during live bidding.' };
 
     if (!room.paused) {
+      const now = Date.now();
+      room.remainingPausedStartMs = room.lotStartsAt
+        ? Math.max(0, room.lotStartsAt - now)
+        : 0;
       room.paused = true;
-      room.remainingPausedMs = room.endsAt ? Math.max(1000, room.endsAt - Date.now()) : 10000;
+      room.remainingPausedMs = room.endsAt
+        ? Math.max(1000, room.endsAt - Math.max(now, room.lotStartsAt ?? now))
+        : 10000;
       room.endsAt = null;
+      room.lotStartsAt = null;
       this.clearTimer(room.code);
     } else {
       room.paused = false;
+      const now = Date.now();
+      const countdownMs = room.remainingPausedStartMs ?? 0;
       const ms = room.remainingPausedMs ?? room.config.auctionDurationSec * 1000;
-      room.endsAt = Date.now() + ms;
+      room.lotStartsAt = now + countdownMs;
+      room.endsAt = room.lotStartsAt + ms;
       room.remainingPausedMs = null;
+      room.remainingPausedStartMs = null;
       this.scheduleAuctionClose(room);
     }
 
@@ -527,7 +552,10 @@ export class RoomManager {
     this.clearTimer(room.code);
     room.phase = 'finished';
     room.endsAt = null;
+    room.lotStartsAt = null;
     room.paused = false;
+    room.remainingPausedMs = null;
+    room.remainingPausedStartMs = null;
     room.soldSummary = null;
     this.addActivity(room, 'finish', 'Host concluded the game early.');
     this.broadcast(room);
@@ -549,8 +577,10 @@ export class RoomManager {
     room.highestBidderId = null;
     room.bidHistory = [];
     room.endsAt = null;
+    room.lotStartsAt = null;
     room.paused = false;
     room.remainingPausedMs = null;
+    room.remainingPausedStartMs = null;
     room.soldSummary = null;
 
     for (const p of room.players) {

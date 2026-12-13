@@ -9,6 +9,7 @@ import { HomeView } from './components/HomeView';
 import { LiveAuctionView } from './components/LiveAuctionView';
 import { LobbyView } from './components/LobbyView';
 import { ResultsView } from './components/ResultsView';
+import { unlockLotCountdownAudio } from './lib/audio';
 import {
   clearSession,
   fetchRoomState,
@@ -18,6 +19,15 @@ import {
 } from './lib/socket';
 
 export function App() {
+  useEffect(() => {
+    window.addEventListener('pointerdown', unlockLotCountdownAudio, { once: true, capture: true });
+    window.addEventListener('keydown', unlockLotCountdownAudio, { once: true, capture: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockLotCountdownAudio, true);
+      window.removeEventListener('keydown', unlockLotCountdownAudio, true);
+    };
+  }, []);
+
   const urlParams = new URLSearchParams(window.location.search);
   const inviteCode = urlParams.get('room')?.toUpperCase() || '';
   const saved = loadSession();

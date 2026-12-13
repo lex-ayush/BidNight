@@ -96,8 +96,11 @@ export interface RoomState {
   highestBidderId: string | null;
   bidHistory: BidEntry[];
   endsAt: number | null;
+  /** Time when the current lot's intro countdown ends and bidding opens. */
+  lotStartsAt?: number | null;
   paused: boolean;
   remainingPausedMs: number | null;
+  remainingPausedStartMs?: number | null;
   soldSummary: SoldSummary | null;
   activity: ActivityEvent[];
   chat: ChatMessage[];

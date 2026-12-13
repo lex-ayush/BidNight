@@ -79,8 +79,10 @@ export function createRoomState(
     highestBidderId: null,
     bidHistory: [],
     endsAt: null,
+    lotStartsAt: null,
     paused: false,
     remainingPausedMs: null,
+    remainingPausedStartMs: null,
     soldSummary: null,
     activity: [],
     chat: [],
@@ -227,7 +229,9 @@ export function startGameState(
   room.soldSummary = null;
   room.paused = false;
   room.remainingPausedMs = null;
-  room.endsAt = Date.now() + room.config.auctionDurationSec * 1000;
+  room.remainingPausedStartMs = null;
+  room.lotStartsAt = Date.now() + 3000;
+  room.endsAt = room.lotStartsAt + room.config.auctionDurationSec * 1000;
 
   const firstItem = room.config.items[0];
   addActivity(room, 'start', `Auction started! Lot #1: ${firstItem.name}`);
@@ -284,8 +288,10 @@ export function closeCurrentAuctionState(
 
   room.phase = 'item_sold';
   room.endsAt = null;
+  room.lotStartsAt = null;
   room.paused = false;
   room.remainingPausedMs = null;
+  room.remainingPausedStartMs = null;
   return { ok: true };
 }
 
@@ -315,6 +321,9 @@ export function placeBidState(
   }
   if (room.paused) {
     return { ok: false, error: 'Auction is currently paused.' };
+  }
+  if (room.lotStartsAt && Date.now() < room.lotStartsAt) {
+    return { ok: false, error: 'The lot is about to begin. Please wait for the countdown.' };
   }
 
   const player = room.players.find((p) => p.id === playerId);
@@ -402,6 +411,7 @@ export function nextItemState(
     room.finishedAt = Date.now();
     room.soldSummary = null;
     room.endsAt = null;
+    room.lotStartsAt = null;
     addActivity(room, 'finish', 'All auctions complete! Viewing final collections.');
     return { ok: true };
   }
@@ -414,7 +424,9 @@ export function nextItemState(
   room.phase = 'bidding';
   room.paused = false;
   room.remainingPausedMs = null;
-  room.endsAt = Date.now() + room.config.auctionDurationSec * 1000;
+  room.remainingPausedStartMs = null;
+  room.lotStartsAt = Date.now() + 3000;
+  room.endsAt = room.lotStartsAt + room.config.auctionDurationSec * 1000;
 
   const nextLot = room.config.items[nextIdx];
   addActivity(room, 'start', `Lot #${nextIdx + 1}: ${nextLot.name} is now live!`);
@@ -433,16 +445,25 @@ export function togglePauseState(
   }
 
   if (!room.paused) {
+    const now = Date.now();
+    room.remainingPausedStartMs = room.lotStartsAt
+      ? Math.max(0, room.lotStartsAt - now)
+      : 0;
     room.paused = true;
     room.remainingPausedMs = room.endsAt
-      ? Math.max(1000, room.endsAt - Date.now())
+      ? Math.max(1000, room.endsAt - Math.max(now, room.lotStartsAt ?? now))
       : 10000;
     room.endsAt = null;
+    room.lotStartsAt = null;
   } else {
     room.paused = false;
+    const now = Date.now();
+    const countdownMs = room.remainingPausedStartMs ?? 0;
     const ms = room.remainingPausedMs ?? room.config.auctionDurationSec * 1000;
-    room.endsAt = Date.now() + ms;
+    room.lotStartsAt = now + countdownMs;
+    room.endsAt = room.lotStartsAt + ms;
     room.remainingPausedMs = null;
+    room.remainingPausedStartMs = null;
   }
   return { ok: true };
 }
@@ -457,7 +478,10 @@ export function endGameEarlyState(
   room.phase = 'finished';
   room.finishedAt = Date.now();
   room.endsAt = null;
+  room.lotStartsAt = null;
   room.paused = false;
+  room.remainingPausedMs = null;
+  room.remainingPausedStartMs = null;
   room.soldSummary = null;
   addActivity(room, 'finish', 'Host concluded the game early.');
   return { ok: true };
@@ -478,8 +502,10 @@ export function resetToLobbyState(
   room.highestBidderId = null;
   room.bidHistory = [];
   room.endsAt = null;
+  room.lotStartsAt = null;
   room.paused = false;
   room.remainingPausedMs = null;
+  room.remainingPausedStartMs = null;
   room.soldSummary = null;
 
   for (const p of room.players) {
