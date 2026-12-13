@@ -91,7 +91,7 @@ export function LiveAuctionView({
       : room.currentBid + room.config.minBidIncrement;
 
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
+    const id = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(id);
   }, []);
 
@@ -332,7 +332,7 @@ export function LiveAuctionView({
                 </div>
                 <div className="h-2.5 w-full bg-slate-900 rounded-full overflow-hidden border border-white/10">
                   <div
-                    className={`h-full transition-all duration-1000 ease-linear rounded-full ${
+                    className={`h-full transition-all duration-250 ease-linear rounded-full ${
                       room.paused
                         ? 'bg-amber-400'
                         : isUrgent
