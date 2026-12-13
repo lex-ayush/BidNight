@@ -198,7 +198,9 @@ export function LiveAuctionView({
     : room.lotStartsAt
       ? Math.max(0, room.lotStartsAt - now)
       : 0;
-  const countdownNumber = Math.ceil(countdownRemainingMs / 1000);
+  // Each client compares this server timestamp against its own clock. Cap the
+  // initial display so clock skew cannot introduce a stray “4” before 3–2–1.
+  const countdownNumber = Math.min(3, Math.ceil(countdownRemainingMs / 1000));
   const lotCountdownActive = room.phase === 'bidding' && countdownNumber > 0;
   const totalMs = room.config.auctionDurationSec * 1000;
   const progressPct = Math.min(100, Math.max(0, (remainingMs / totalMs) * 100));
