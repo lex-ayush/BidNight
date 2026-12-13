@@ -7,6 +7,7 @@ import {
   Edit3,
   LogOut,
   Play,
+  Send,
   Shield,
   Sparkles,
   UserX,
@@ -61,7 +62,7 @@ export function LobbyView({
 
   if (editing && isHost) {
     return (
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+      <div className="lobby-shell max-w-6xl mx-auto px-4 sm:px-6 py-8">
         <CustomGameEditor
           initialConfig={room.config}
           onSave={async (updated) => {
@@ -76,262 +77,71 @@ export function LobbyView({
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-      {/* Top Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#121324] border border-white/10 rounded-2xl p-5 shadow-xl">
-        <div className="flex items-center gap-4">
-          <div className="px-4 py-2 rounded-xl bg-violet-500/15 border border-violet-500/40 text-center">
-            <div className="text-[10px] font-bold uppercase tracking-widest text-violet-300">
-              Room Code
-            </div>
-            <div className="text-2xl font-mono font-extrabold tracking-widest text-white">
-              {room.code}
-            </div>
+    <main className="lobby-shell">
+      <div className="lobby-glow lobby-glow-a" /><div className="lobby-glow lobby-glow-b" />
+      <div className="lobby-content">
+        <header className="lobby-header">
+          <div className="lobby-heading">
+            <span className="lobby-kicker"><i /> ROOM LOBBY</span>
+            <h1>{room.config.title}</h1>
+            <p>{room.config.mode === 'superhero' ? 'Superhero Builder' : 'Custom Auction'} <span>·</span> Waiting for the night to begin</p>
           </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold font-display text-white">
-              {room.config.title}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-400">
-              {room.config.mode === 'superhero'
-                ? 'Superhero Builder Template'
-                : 'Custom Auction Game'}{' '}
-              • Waiting in Lobby
-            </p>
+          <div className="lobby-header-actions">
+            <div className="lobby-code"><span>ROOM CODE</span><strong>{room.code}</strong></div>
+            <button type="button" onClick={copyInvite} className="lobby-copy">{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? 'Copied' : 'Invite friends'}</button>
+            <button type="button" onClick={onLeave} className="lobby-leave"><LogOut size={16} /> Leave</button>
           </div>
-        </div>
+        </header>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            type="button"
-            onClick={copyInvite}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-200 transition cursor-pointer"
-          >
-            {copied ? (
-              <>
-                <Check className="w-4 h-4 text-emerald-400" />
-                Invite Link Copied!
-              </>
-            ) : (
-              <>
-                <Copy className="w-4 h-4" />
-                Copy Invite Link
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onLeave}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-white/5 hover:bg-white/10 text-slate-300 transition cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            Leave
-          </button>
-        </div>
-      </div>
-
-      {/* Main Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Players Roster */}
-        <div className="lg:col-span-5 bg-[#121324] border border-white/10 rounded-2xl p-5 space-y-4 shadow-xl">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold font-display text-white flex items-center gap-2">
-              <Users className="w-4 h-4 text-cyan-400" />
-              Players in Room ({room.players.length})
-            </h2>
-            <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold">
-              Start: {'$'}
-              {room.config.startingCurrency}
-            </span>
-          </div>
-
-          <div className="space-y-2.5">
-            {room.players.map((p) => (
-              <div
-                key={p.id}
-                className={`flex items-center justify-between p-3 rounded-xl border transition ${
-                  p.id === playerId
-                    ? 'bg-violet-500/10 border-violet-500/40'
-                    : 'bg-[#0b0c16] border-white/10'
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <PlayerAvatar
-                    avatar={p.avatar}
-                    color={p.color}
-                    isConnected={p.isConnected}
-                  />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-semibold text-sm text-white truncate">
-                        {p.name}
-                      </span>
-                      {p.id === playerId && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-slate-300">
-                          You
-                        </span>
-                      )}
-                      {p.isHost && (
-                        <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">
-                          <Crown className="w-2.5 h-2.5" />
-                          Host
-                        </span>
-                      )}
-                    </div>
-                    {p.identityTitle && (
-                      <div className="text-xs text-slate-400 truncate">
-                        {p.identityTitle}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono text-slate-300">
-                    {'$'}
-                    {p.balance}
-                  </span>
-                  {isHost && !p.isHost && (
-                    <button
-                      type="button"
-                      onClick={() => onKickPlayer(p.id)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
-                      title="Remove player"
-                    >
-                      <UserX className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Host Start Controls */}
-          <div className="pt-4 border-t border-white/10 space-y-2.5">
-            {isHost ? (
-              <>
-                <button
-                  type="button"
-                  onClick={onStartGame}
-                  className="w-full py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-violet-600 via-pink-600 to-amber-500 hover:brightness-110 text-white shadow-lg shadow-violet-600/25 transition flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  Start Auction Night ({room.config.items.length} Lots)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditing(true)}
-                  className="w-full py-2.5 rounded-xl font-semibold text-xs bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 transition flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  Customize Game Rules & Items
-                </button>
-              </>
-            ) : (
-              <div className="text-center py-3 px-4 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-300">
-                Waiting for the host to start the auction...
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Lobby chat and game overview */}
-        <div className="lg:col-span-7 space-y-6">
-        <section className="rounded-2xl border border-white/10 bg-[#121324] p-5 shadow-xl">
-          <h2 className="mb-3 text-base font-bold text-white">Room Chat</h2>
-          <div ref={chatScrollRef} className="mb-3 max-h-48 space-y-2 overflow-y-auto">
-            {room.chat.length ? room.chat.map((message) => <p key={message.id} className="rounded-lg bg-[#0b0c16] px-3 py-2 text-sm text-slate-300"><b className="text-white">{message.playerName}</b><span className="ml-2 text-xs text-slate-500">{new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><br />{message.message}</p>) : <p className="text-sm text-slate-500">No messages yet. Say hello.</p>}
-          </div>
-          <form className="flex gap-2" onSubmit={async (e) => { e.preventDefault(); const message = chatDraft.trim(); if (message) { await onChat(message); setChatDraft(''); } }}>
-            <input aria-label="Chat message" maxLength={240} value={chatDraft} onChange={(e) => setChatDraft(e.target.value)} placeholder="Message the room" className="min-w-0 flex-1 rounded-lg bg-black/30 px-3 py-2 text-sm text-white" />
-            <button className="rounded-lg bg-violet-600 px-4 text-sm font-bold text-white">Send</button>
-          </form>
-        </section>
-        <div className="bg-[#121324] border border-white/10 rounded-2xl p-5 space-y-5 shadow-xl">
-          <div>
-            <h2 className="text-base font-bold font-display text-white flex items-center gap-2 mb-1.5">
-              <Sparkles className="w-4 h-4 text-pink-400" />
-              Game Overview
-            </h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              {room.config.description}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-[#0b0c16] border border-white/10 rounded-xl p-3">
-              <div className="text-[11px] text-slate-400 uppercase font-semibold">
-                Starting balance
-              </div>
-              <div className="text-lg font-bold text-amber-300 mt-0.5">
-                {'$'}
-                {room.config.startingCurrency}
-              </div>
-            </div>
-            <div className="bg-[#0b0c16] border border-white/10 rounded-xl p-3">
-              <div className="text-[11px] text-slate-400 uppercase font-semibold flex items-center gap-1">
-                <Clock className="w-3 h-3" /> Lot Timer
-              </div>
-              <div className="text-lg font-bold text-white mt-0.5">
-                {room.config.auctionDurationSec}s
-              </div>
-            </div>
-            <div className="bg-[#0b0c16] border border-white/10 rounded-xl p-3">
-              <div className="text-[11px] text-slate-400 uppercase font-semibold flex items-center gap-1">
-                <Shield className="w-3 h-3" /> Anti-Snipe
-              </div>
-              <div className="text-lg font-bold text-cyan-300 mt-0.5">
-                +{room.config.antiSnipeSec}s
-              </div>
-            </div>
-            <div className="bg-[#0b0c16] border border-white/10 rounded-xl p-3">
-              <div className="text-[11px] text-slate-400 uppercase font-semibold">
-                Min Increment
-              </div>
-              <div className="text-lg font-bold text-violet-300 mt-0.5">
-                {'$'}
-                {room.config.minBidIncrement}
-              </div>
-            </div>
-          </div>
-
-          <details>
-            <summary className="cursor-pointer text-xs font-bold uppercase tracking-wider text-slate-400">
-              Auction Lineup ({room.config.items.length} Items)
-            </summary>
-            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto pr-1">
-              {room.config.items.map((item, idx) => (
-                <div
-                  key={item.id}
-                  className="flex items-center gap-3 p-2.5 rounded-xl bg-[#0b0c16] border border-white/10"
-                >
-                  <ItemVisual item={item} size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-mono text-slate-500">
-                        #{idx + 1}
-                      </span>
-                      <span className="font-semibold text-sm text-white truncate">
-                        {item.name}
-                      </span>
-                    </div>
-                    <div className="text-xs text-slate-400 flex items-center gap-2">
-                      <span>{item.category}</span>
-                      <span>•</span>
-                      <span className="text-amber-300">
-                        Min {'$'}
-                        {item.startingBid}
-                      </span>
-                    </div>
-                  </div>
-                </div>
+        <div className="lobby-grid">
+          <aside className="lobby-panel lobby-players">
+            <div className="lobby-section-head"><div><span className="lobby-eyebrow">THE LINEUP</span><h2><Users size={18} /> Players <span className="lobby-count">{room.players.length}</span></h2></div><span className="lobby-online"><i /> LIVE</span></div>
+            <div className="lobby-player-list">
+              {room.players.map((p, index) => (
+                <article key={p.id} className={`lobby-player ${p.id === playerId ? 'is-you' : ''}`} style={{ animationDelay: `${index * 50}ms` }}>
+                  <PlayerAvatar avatar={p.avatar} color={p.color} isConnected={p.isConnected} />
+                  <div className="lobby-player-info"><div className="lobby-player-name">{p.name}{p.id === playerId && <span className="lobby-you">YOU</span>}</div><div className="lobby-player-meta">{p.isHost ? <><Crown size={11} /> Host</> : p.identityTitle || 'Ready to bid'}</div></div>
+                  <div className="lobby-player-end"><b>${p.balance}</b>{isHost && !p.isHost && <button type="button" onClick={() => onKickPlayer(p.id)} title={`Remove ${p.name}`} aria-label={`Remove ${p.name}`}><UserX size={15} /></button>}</div>
+                </article>
               ))}
+              <div className="lobby-open-slot"><span>＋</span><div><b>Your crew goes here</b><small>Invite friends with the room code</small></div></div>
             </div>
-          </details>
-        </div>
+            <div className="lobby-start-block">
+              {isHost ? <>
+                <button type="button" onClick={onStartGame} className="lobby-start"><Play size={17} fill="currentColor" /> Start auction <span>{room.config.items.length} lots</span><span className="start-arrow">↗</span></button>
+                <button type="button" onClick={() => setEditing(true)} className="lobby-customize"><Edit3 size={15} /> Customize game</button>
+              </> : <div className="lobby-wait"><span className="wait-pulse" /><div><b>You’re in the room</b><small>Waiting for the host to start</small></div></div>}
+            </div>
+          </aside>
+
+          <div className="lobby-main">
+            <section className="lobby-panel lobby-chat">
+              <div className="lobby-section-head"><div><span className="lobby-eyebrow">MAKE A PLAN</span><h2>Room chat</h2></div><span className="lobby-chat-note">Only your room can see this</span></div>
+              <div ref={chatScrollRef} className="lobby-chat-messages">
+                {room.chat.length ? room.chat.map((message) => <article key={message.id} className={`lobby-message ${message.playerId === playerId ? 'from-you' : ''}`}><div className="lobby-message-top"><b>{message.playerName}{message.playerId === playerId && <span>YOU</span>}</b><time>{new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></div><p>{message.message}</p></article>) : <div className="lobby-chat-empty"><span>✳</span><b>Break the ice</b><p>Say hello while everyone gets ready.</p></div>}
+              </div>
+              <form className="lobby-chat-form" onSubmit={async (e) => { e.preventDefault(); const message = chatDraft.trim(); if (message) { await onChat(message); setChatDraft(''); } }}>
+                <input aria-label="Chat message" maxLength={240} value={chatDraft} onChange={(e) => setChatDraft(e.target.value)} placeholder="Send a message to the room…" />
+                <button type="submit" disabled={!chatDraft.trim()} aria-label="Send message"><Send size={16} /><span>Send</span></button>
+              </form>
+            </section>
+
+            <section className="lobby-panel lobby-overview">
+              <div className="lobby-overview-intro"><div><span className="lobby-eyebrow">TONIGHT’S RULES</span><h2><Sparkles size={18} /> Game overview</h2><p>{room.config.description}</p></div><div className="lobby-template-mark">✦<small>{room.config.mode === 'superhero' ? 'SUPERHERO' : 'CUSTOM GAME'}</small></div></div>
+              <div className="lobby-stats">
+                <div><span>Starting balance</span><b className="stat-mint">${room.config.startingCurrency}</b></div>
+                <div><span><Clock size={12} /> Lot timer</span><b>{room.config.auctionDurationSec}<small>s</small></b></div>
+                <div><span><Shield size={12} /> Anti-snipe</span><b className="stat-mint">+{room.config.antiSnipeSec}<small>s</small></b></div>
+                <div><span>Min increment</span><b>${room.config.minBidIncrement}</b></div>
+              </div>
+              <details className="lobby-lineup">
+                <summary><span><span className="lineup-icon">↗</span><span><b>Auction lineup</b><small>{room.config.items.length} lots · opening bids from ${Math.min(...room.config.items.map((item) => item.startingBid))}</small></span></span><span className="lineup-toggle">＋</span></summary>
+                <div className="lobby-lot-grid">{room.config.items.map((item, idx) => <article key={item.id} className="lobby-lot"><span className="lobby-lot-number">{String(idx + 1).padStart(2, '0')}</span><ItemVisual item={item} size="sm" /><div><b>{item.name}</b><small>{item.category} <i>·</i> <em>Min ${item.startingBid}</em></small></div></article>)}</div>
+              </details>
+            </section>
+          </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

@@ -184,9 +184,9 @@ export function LiveAuctionView({
   const isLastLot = room.currentItemIndex + 1 >= room.config.items.length;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <main className="auction-shell max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
       {/* Top Status Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-3 bg-[#121324] border border-white/10 rounded-2xl px-4 py-3 shadow-lg">
+      <header className="auction-topbar flex flex-wrap items-center justify-between gap-3 bg-[#121324] border border-white/10 rounded-2xl px-4 py-3 shadow-lg">
         <div className="flex items-center gap-3">
           <span className="px-2.5 py-1 rounded-lg bg-violet-500/20 border border-violet-500/40 font-mono text-xs font-bold text-violet-200">
             {room.code}
@@ -270,7 +270,7 @@ export function LiveAuctionView({
         {/* Left/Center: Live Auction Stage */}
         <div className="lg:col-span-7 space-y-5">
           {/* Item Spotlight Card */}
-          <div className="relative bg-gradient-to-br from-[#16172e] to-[#0f101f] border border-white/15 rounded-2xl p-5 sm:p-6 shadow-2xl overflow-hidden">
+          <div className="auction-stage relative bg-gradient-to-br from-[#16172e] to-[#0f101f] border border-white/15 rounded-2xl p-5 sm:p-6 shadow-2xl overflow-hidden">
             {/* Timer Bar */}
             {room.phase === 'bidding' && (
               <div className="mb-5 space-y-2">
@@ -509,7 +509,7 @@ export function LiveAuctionView({
         </div>
 
         {/* Right Column: Room tabs */}
-        <div className="lg:col-span-5 bg-[#121324] border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col h-[600px] shadow-xl">
+        <div className="auction-sidebar lg:col-span-5 bg-[#121324] border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col h-[600px] shadow-xl">
           <div className="grid grid-cols-5 gap-1 bg-[#090a14] p-1 rounded-xl border border-white/10 mb-4">
             <button type="button" onClick={() => { setActiveTab('chat'); setHasUnreadChat(false); }} className={`relative py-2 rounded-lg text-xs font-bold transition cursor-pointer ${activeTab === 'chat' ? 'bg-violet-600 text-white' : 'text-slate-400 hover:text-white'}`}>Chat{hasUnreadChat && <span aria-label="Unread messages" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500" />}</button>
             <button
@@ -798,6 +798,6 @@ export function LiveAuctionView({
         </div>
       </div>
 
-    </div>
+    </main>
   );
 }
