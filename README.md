@@ -7,7 +7,7 @@ No registration. No advertisements. No paywall. Just create or join a room.
 ## Features
 
 - **Private multiplayer rooms** — create a room and share its code or invite link with friends.
-- **Superhero Builder** — start with a superhero auction featuring powers such as flight, super strength, and teleportation. More templates are coming soon.
+- **Ready-to-play templates** — choose Superhero Builder to auction superpowers, or Superheroes Civil War to draft 15 Marvel and DC heroes and villains with character-specific starting bids and attributes.
 - **Custom auctions** — create your own game theme and collection, then add lots with descriptions, categories, starting bids, attributes, emoji, and optional local images.
 - **Live bidding** — follow the current lot, highest bid, remaining time, player balances, and bid activity as the auction progresses.
 - **Fair last-second bidding** — a bid in the final five seconds adds five seconds to the clock. Repeated extensions are capped at 25 seconds remaining.
@@ -22,4 +22,4 @@ No registration. No advertisements. No paywall. Just create or join a room.
 
 ## How a game night flows
 
-Create a room with the Superhero template (more templates coming soon) or a custom auction, invite friends, and start bidding. The host presents each lot in turn. Players use their shared virtual budgets to compete, and BidNight records the winning bid and adds the item to that player’s collection. At the end, everyone can see the completed results.
+Create a room with Superhero Builder, Superheroes Civil War, or a custom auction, invite friends, and start bidding. The host presents each lot in turn. Players use their shared virtual budgets to compete, and BidNight records the winning bid and adds the item to that player’s collection. At the end, everyone can see the completed results.
