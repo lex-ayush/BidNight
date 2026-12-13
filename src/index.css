@@ -90,7 +90,7 @@
 
 /* Lobby: a welcoming pre-game room in the homepage's ink-and-mint palette */
 .lobby-shell { min-height:100vh; position:relative; overflow:hidden; isolation:isolate; padding:34px 24px 58px; color:#edf3f4; background:radial-gradient(ellipse at 56% 0%,#13211f 0%,#0a0e11 42%,#07090d 82%); }
-.lobby-glow { position:absolute; z-index:-1; width:430px; height:430px; border-radius:50%; filter:blur(140px); pointer-events:none; opacity:.11; }
+.lobby-glow { display:none; }
 .lobby-glow-a { top:90px; left:-180px; background:#00f0b5; }.lobby-glow-b { right:-220px; top:420px; background:#5867ff; }
 .lobby-content { max-width:1160px; margin:auto; position:relative; }
 .lobby-header { display:flex; justify-content:space-between; align-items:center; gap:28px; padding:5px 2px 26px; border-bottom:1px solid #ffffff12; }
@@ -121,8 +121,8 @@
 
 /* Auction: polished stage and controls using BidNight's mint glow */
 .auction-shell { min-height:100vh; position:relative; isolation:isolate; color:#edf3f4; background:radial-gradient(ellipse at 42% 4%,#12201e 0%,#0a0e11 36%,#07090d 78%); }
-.auction-shell::before { content:""; position:fixed; z-index:-1; top:7%; left:18%; width:480px; height:480px; border-radius:50%; background:#00f0b5; filter:blur(180px); opacity:.055; pointer-events:none; }
-.auction-topbar { position:relative; background:linear-gradient(110deg,#111a19f2,#0c1113f4)!important; border-color:#ffffff15!important; box-shadow:0 16px 48px #0004!important; backdrop-filter:blur(16px); }
+.auction-shell::before { content:none; }
+.auction-topbar { position:relative; background:linear-gradient(110deg,#111a19f2,#0c1113f4)!important; border-color:#ffffff15!important; box-shadow:0 12px 32px #0003!important; }
 .auction-stage { min-height:550px; background:radial-gradient(ellipse at 20% 5%,#17302b 0%,#101715 38%,#0d1113 82%)!important; border-color:#57ffd025!important; box-shadow:0 25px 80px #0005, inset 0 1px #ffffff08!important; }
 .auction-stage::after { content:""; position:absolute; top:-100px; right:-110px; width:280px; height:280px; border-radius:50%; border:1px solid #57ffd011; box-shadow:0 0 0 35px #57ffd006,0 0 0 75px #57ffd004; pointer-events:none; }
 .auction-sidebar { background:linear-gradient(155deg,#111918f5,#0d1113f5)!important; border-color:#ffffff15!important; box-shadow:0 25px 70px #0004!important; }
@@ -142,7 +142,7 @@
 @media(max-width:680px) { .lobby-shell { padding:23px 14px 38px; }.lobby-header { align-items:flex-start; flex-direction:column; gap:16px; }.lobby-header-actions { width:100%; flex-wrap:wrap; }.lobby-code { flex:1; }.lobby-grid { grid-template-columns:1fr; }.lobby-players { position:static; }.lobby-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }.lobby-lot-grid { grid-template-columns:1fr; }.lobby-chat-note { display:none; }.auction-shell { padding-left:12px!important; padding-right:12px!important; }.auction-sidebar { height:520px!important; }.auction-topbar { align-items:flex-start; }.auction-topbar>div:last-child { width:100%; gap:6px; }.auction-topbar label { flex:1; }.auction-stage { padding:17px!important; } }
 
 .auction-play-area { position:relative; }
-.auction-countdown-overlay { position:absolute; z-index:20; inset:0; display:grid; place-items:center; overflow:hidden; border:1px solid #57ffd055; border-radius:19px; background:radial-gradient(ellipse at 50% 30%,#102b25f5 0%,#08110ff5 54%,#070b0df7 100%); backdrop-filter:blur(14px); animation:countdown-shade-in .24s ease both; }
+.auction-countdown-overlay { position:absolute; z-index:20; inset:0; display:grid; place-items:center; overflow:hidden; border:1px solid #57ffd055; border-radius:19px; background:radial-gradient(ellipse at 50% 30%,#102b25f5 0%,#08110ff5 54%,#070b0df7 100%); animation:countdown-shade-in .24s ease both; }
 .auction-countdown-overlay::before,.auction-countdown-overlay::after { content:""; position:absolute; width:min(70vw,480px); aspect-ratio:1; border:1px solid #57ffd01c; border-radius:50%; box-shadow:0 0 0 32px #57ffd008,0 0 0 70px #57ffd005; pointer-events:none; }
 .auction-countdown-overlay::after { width:min(48vw,330px); border-color:#57ffd025; box-shadow:0 0 45px #57ffd00b; }
 .auction-countdown-card { position:relative; z-index:1; display:flex; flex-direction:column; align-items:center; width:min(100%,520px); padding:25px 24px; text-align:center; }
@@ -151,7 +151,7 @@
 .auction-countdown-caption { color:#b7cec7; font-size:12px; letter-spacing:.03em; }
 .auction-count-preview { display:flex; align-items:center; gap:12px; width:min(100%,390px); margin-top:20px; padding:10px 12px; border:1px solid #57ffd044; border-radius:13px; background:linear-gradient(110deg,#57ffd012,#080d0fdd); text-align:left; box-shadow:0 10px 35px #0004; }
 .auction-count-preview>div:nth-child(2) { min-width:0; flex:1; }.auction-count-preview>div>span { display:block; color:#6ba798; font-size:8px; font-weight:800; letter-spacing:.14em; }.auction-count-preview>div>b { display:block; margin-top:4px; overflow:hidden; color:#e8f6f1; font-size:13px; text-overflow:ellipsis; white-space:nowrap; }.auction-count-preview .auction-count-price { flex:none; padding-left:13px; border-left:1px solid #ffffff15; text-align:right; }.auction-count-preview .auction-count-price b { color:#69f0c9; font:700 15px ui-monospace,monospace; }
-@keyframes countdown-shade-in { from { opacity:0; backdrop-filter:blur(0); } to { opacity:1; backdrop-filter:blur(14px); } }
-@keyframes countdown-number-pop { from { opacity:0; transform:scale(.72); filter:blur(12px); } to { opacity:1; transform:scale(1); filter:blur(0); } }
+@keyframes countdown-shade-in { from { opacity:0; } to { opacity:1; } }
+@keyframes countdown-number-pop { from { opacity:0; transform:scale(.72); } to { opacity:1; transform:scale(1); } }
 @media(max-width:680px) { .auction-countdown-overlay { border-radius:16px; }.auction-countdown-card { padding:20px 14px; }.auction-count-number { font-size:clamp(112px,34vw,190px); }.auction-count-preview { width:100%; margin-top:16px; }.auction-count-preview>div>b { font-size:11px; } }
 @media(prefers-reduced-motion:reduce) { .auction-countdown-number,.auction-count-number { animation:none; } }

@@ -134,7 +134,7 @@ export function App() {
 
     const intervalMs =
       room.phase === 'bidding' || room.phase === 'item_sold'
-        ? 500
+        ? 250
         : room.phase === 'lobby'
           ? 1400
           : 3000;
