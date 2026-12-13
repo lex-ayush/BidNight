@@ -81,11 +81,22 @@ async function loadRoom(code: string): Promise<RoomState | null> {
   return memoryStore.get(ROOM_KEY(code)) ?? null;
 }
 
-function publicRoom(room: RoomState): RoomState {
+function publicRoom(room: RoomState, includeImages = true): RoomState {
   const safe = structuredClone(room);
+  if (!includeImages) {
+    safe.config.items = safe.config.items.map(({ imageUrl: _imageUrl, ...item }) => item);
+    if (safe.soldSummary) {
+      const { imageUrl: _imageUrl, ...item } = safe.soldSummary.item;
+      safe.soldSummary.item = item;
+    }
+  }
   safe.players = safe.players.map((player) => {
     const { credentialHash: _credentialHash, ...visible } = player;
-    return visible as Player;
+    if (includeImages) return visible as Player;
+    return {
+      ...visible,
+      acquiredItems: visible.acquiredItems.map(({ imageUrl: _imageUrl, ...item }) => item),
+    } as Player;
   });
   return safe;
 }
@@ -119,6 +130,7 @@ async function mutateRoom<T>(code: string, operation: (room: RoomState) => T | P
       const room = await loadRoom(code);
       if (!room) throw new ApiError(404, `Room "${code}" not found.`);
       const result = await operation(room);
+      room.revision = (room.revision ?? 0) + 1;
       memoryStore.set(ROOM_KEY(code), room);
       return { room, result };
     });
@@ -135,6 +147,7 @@ async function mutateRoom<T>(code: string, operation: (room: RoomState) => T | P
         const room = await redis.get<RoomState>(roomKey);
         if (!room) throw new ApiError(404, `Room "${code}" not found.`);
         const result = await operation(room);
+        room.revision = (room.revision ?? 0) + 1;
         const ttl = roomTtl(room);
         const saved = await saveAndReleaseScript(redis).eval([lockKey, roomKey], [token, JSON.stringify(room), String(ttl)]);
         if (Number(saved) !== 1) throw new ApiError(503, 'Room update timed out. Please retry your action.');
@@ -292,7 +305,23 @@ function sendJson(res: ServerResponse, status: number, body: unknown) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store');
+  if (record(body) && record(body.data)) {
+    const data = body.data;
+    const candidate = record(data.state) ? data.state : data;
+    if (typeof candidate.code === 'string') {
+      res.setHeader('ETag', `"${candidate.revision ?? 0}"`);
+      res.setHeader('X-BidNight-Config-Revision', String(candidate.configRevision ?? 0));
+    }
+  }
   res.end(JSON.stringify(body));
+}
+
+function sendNotModified(res: ServerResponse, etag: string, configRevision: number) {
+  res.statusCode = 304;
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('ETag', etag);
+  res.setHeader('X-BidNight-Config-Revision', String(configRevision));
+  res.end();
 }
 
 async function readBody(req: IncomingMessage & { body?: unknown }): Promise<Record<string, unknown>> {
@@ -363,7 +392,13 @@ export default async function handler(
         const settled = await mutateRoom(code, (lockedRoom) => settleExpiredTimer(lockedRoom));
         room = settled.room;
       }
-      return sendJson(res, 200, { ok: true, data: publicRoom(room) });
+      const etag = `"${room.revision ?? 0}"`;
+      const rawConfigRevision = req.headers['x-bidnight-config-revision'];
+      const clientConfigRevision = typeof rawConfigRevision === 'string' ? Number(rawConfigRevision) : -1;
+      const configStale = !Number.isFinite(clientConfigRevision) || clientConfigRevision < (room.configRevision ?? 0);
+      if (req.headers['if-none-match'] === etag && !configStale) return sendNotModified(res, etag, room.configRevision ?? 0);
+      res.setHeader('ETag', etag);
+      return sendJson(res, 200, { ok: true, data: publicRoom(room, configStale) });
     }
 
     if (method !== 'POST') throw new ApiError(405, 'Method not allowed.');
@@ -489,11 +524,15 @@ export default async function handler(
         default:
           throw new ApiError(400, 'Unknown room action.');
       }
+      if (action === 'update_config' && actionResult.ok) {
+        lockedRoom.configRevision = (lockedRoom.configRevision ?? 0) + 1;
+      }
       return actionResult;
     });
 
-    if (!result.ok) return sendJson(res, 400, { ok: false, error: result.error, data: publicRoom(room) });
-    return sendJson(res, 200, { ok: true, data: publicRoom(room) });
+    const includeImages = action === 'update_config';
+    if (!result.ok) return sendJson(res, 400, { ok: false, error: result.error, data: publicRoom(room, includeImages) });
+    return sendJson(res, 200, { ok: true, data: publicRoom(room, includeImages) });
   } catch (error) {
     const status = error instanceof ApiError ? error.status : 500;
     if (status === 500) console.error('API /api/room error:', error);

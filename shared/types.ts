@@ -87,6 +87,10 @@ export interface SoldSummary {
 
 export interface RoomState {
   code: string;
+  /** Incremented on persisted changes to support conditional polling. */
+  revision?: number;
+  /** Incremented only when room configuration or item images change. */
+  configRevision?: number;
   hostId: string;
   phase: RoomPhase;
   config: GameConfig;
@@ -130,4 +134,5 @@ export interface SocketAck<T = unknown> {
   ok: boolean;
   error?: string;
   data?: T;
+  unchanged?: boolean;
 }

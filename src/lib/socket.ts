@@ -1,5 +1,8 @@
 import type { RoomState, SocketAck } from '../../shared/types';
 
+const roomEtags = new Map<string, string>();
+const roomConfigRevisions = new Map<string, string>();
+
 export async function postRoomAction<T = RoomState>(
   body: Record<string, unknown>,
   timeoutMs = 10000,
@@ -23,6 +26,14 @@ export async function postRoomAction<T = RoomState>(
         error: `Unexpected server response (${res.status}).`,
       };
     }
+    const data = json.data as ({ code?: string; roomCode?: string; state?: { code?: string } } | undefined);
+    const roomCode = typeof body.roomCode === 'string'
+      ? body.roomCode.toUpperCase()
+      : data?.roomCode?.toUpperCase() || data?.state?.code || data?.code;
+    const etag = res.headers.get('ETag');
+    if (roomCode && etag) roomEtags.set(roomCode, etag);
+    const configRevision = res.headers.get('X-BidNight-Config-Revision');
+    if (roomCode && configRevision) roomConfigRevisions.set(roomCode, configRevision);
     return json;
   } catch (err) {
     if ((err as Error).name === 'AbortError') {
@@ -44,17 +55,31 @@ export async function fetchRoomState(
 ): Promise<SocketAck<RoomState>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const normalizedCode = roomCode.toUpperCase();
   try {
     const res = await fetch(
-      `/api/room?code=${encodeURIComponent(roomCode.toUpperCase())}`,
+      `/api/room?code=${encodeURIComponent(normalizedCode)}`,
       {
         method: 'GET',
         cache: 'no-store',
-        headers: { Authorization: `Bearer ${sessionToken}` },
+        headers: {
+          Authorization: `Bearer ${sessionToken}`,
+          ...(roomEtags.has(normalizedCode) ? { 'If-None-Match': roomEtags.get(normalizedCode)! } : {}),
+          ...(roomConfigRevisions.has(normalizedCode) ? { 'X-BidNight-Config-Revision': roomConfigRevisions.get(normalizedCode)! } : {}),
+        },
         signal: controller.signal,
       },
     );
+    if (res.status === 304) {
+      const configRevision = res.headers.get('X-BidNight-Config-Revision');
+      if (configRevision) roomConfigRevisions.set(normalizedCode, configRevision);
+      return { ok: true, unchanged: true };
+    }
     const json = (await res.json()) as SocketAck<RoomState>;
+    const etag = res.headers.get('ETag');
+    if (etag) roomEtags.set(normalizedCode, etag);
+    const configRevision = res.headers.get('X-BidNight-Config-Revision');
+    if (configRevision) roomConfigRevisions.set(normalizedCode, configRevision);
     return json;
   } catch (err) {
     return {

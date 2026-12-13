@@ -32,6 +32,7 @@ export function App() {
   const inviteCode = urlParams.get('room')?.toUpperCase() || '';
   const saved = loadSession();
   const [room, setRoom] = useState<RoomState | null>(null);
+  const roomRef = useRef<RoomState | null>(null);
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [sessionToken, setSessionToken] = useState<string | null>(saved?.sessionToken || null);
   const [loading, setLoading] = useState(false);
@@ -39,11 +40,30 @@ export function App() {
   const [bidError, setBidError] = useState<string | null>(null);
   const actionVersion = useRef(0);
 
+  useEffect(() => { roomRef.current = room; }, [room]);
+
+  const restoreCachedItemImages = (next: RoomState): RoomState => {
+    const previous = roomRef.current;
+    if (!previous) return next;
+    const cachedImages = new Map(previous.config.items.filter((item) => item.imageUrl).map((item) => [item.id, item.imageUrl!]));
+    const restoreImage = <T extends { id: string; imageUrl?: string }>(item: T): T => {
+      const imageUrl = item.imageUrl || cachedImages.get(item.id);
+      return imageUrl && !item.imageUrl ? { ...item, imageUrl } : item;
+    };
+    return {
+      ...next,
+      config: { ...next.config, items: next.config.items.map(restoreImage) },
+      players: next.players.map((player) => ({ ...player, acquiredItems: player.acquiredItems.map(restoreImage) })),
+      soldSummary: next.soldSummary ? { ...next.soldSummary, item: restoreImage(next.soldSummary.item) } : null,
+    };
+  };
+
   const syncRoom = useCallback(
     async (code: string, currentPlayerId: string, token: string) => {
       const requestVersion = actionVersion.current;
       const res = await fetchRoomState(code, token);
       if (requestVersion !== actionVersion.current) return;
+      if (res.unchanged) return;
       if (res.ok && res.data) {
         const stillInRoom = res.data.players.some((p) => p.id === currentPlayerId);
         if (!stillInRoom) {
@@ -54,7 +74,9 @@ export function App() {
           setError('You were removed from the room.');
           return;
         }
-        setRoom(res.data);
+        const updatedRoom = restoreCachedItemImages(res.data);
+        if (roomRef.current?.revision === updatedRoom.revision) return;
+        setRoom(updatedRoom);
       } else if (res.error?.includes('room session')) {
         clearSession();
         setRoom(null);
@@ -205,7 +227,8 @@ export function App() {
         ...extra,
       });
       if (res.data) {
-        setRoom(res.data);
+        const updatedRoom = action === 'update_config' ? res.data : restoreCachedItemImages(res.data);
+        if (roomRef.current?.revision !== updatedRoom.revision) setRoom(updatedRoom);
       }
       if (!res.ok) {
         if (res.error?.includes('session')) {

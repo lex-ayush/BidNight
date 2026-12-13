@@ -129,14 +129,14 @@ export function CustomGameEditor({
 
     try {
       const bitmap = await createImageBitmap(file);
-      const scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
+      const scale = Math.min(1, 960 / Math.max(bitmap.width, bitmap.height));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(bitmap.width * scale));
       canvas.height = Math.max(1, Math.round(bitmap.height * scale));
       canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       bitmap.close();
       const compressed = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image could not be processed.')), 'image/webp', 0.82);
+        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image could not be processed.')), 'image/webp', 0.74);
       });
       const reader = new FileReader();
       reader.onload = () => {

@@ -70,6 +70,8 @@ export function createRoomState(
 
   const room: RoomState = {
     code,
+    revision: 0,
+    configRevision: 0,
     hostId: playerId,
     phase: 'lobby',
     config,

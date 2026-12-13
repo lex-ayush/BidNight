@@ -73,6 +73,7 @@ export class RoomManager {
   }
 
   private broadcast(room: RoomState) {
+    room.revision = (room.revision ?? 0) + 1;
     this.onBroadcast(room.code, room);
   }
 
@@ -120,6 +121,8 @@ export class RoomManager {
 
     const room: RoomState = {
       code,
+      revision: 0,
+      configRevision: 0,
       hostId: playerId,
       phase: 'lobby',
       config,
@@ -233,6 +236,7 @@ export class RoomManager {
         id: item.id || nanoid(8),
       })),
     };
+    room.configRevision = (room.configRevision ?? 0) + 1;
 
     for (const p of room.players) {
       p.balance = startingBalance;
