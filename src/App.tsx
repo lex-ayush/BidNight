@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 import type {
   CreateRoomPayload,
   GameConfig,
@@ -39,6 +39,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [bidError, setBidError] = useState<string | null>(null);
   const actionVersion = useRef(0);
+  const actionInProgress = useRef(false);
 
   useEffect(() => { roomRef.current = room; }, [room]);
 
@@ -76,7 +77,9 @@ export function App() {
         }
         const updatedRoom = restoreCachedItemImages(res.data);
         if (roomRef.current?.revision === updatedRoom.revision) return;
-        setRoom(updatedRoom);
+        // Poll responses are background updates. Let clicks, tab changes, and
+        // typing stay responsive while React applies a new room snapshot.
+        startTransition(() => setRoom(updatedRoom));
       } else if (res.error?.includes('room session')) {
         clearSession();
         setRoom(null);
@@ -131,14 +134,14 @@ export function App() {
 
     const intervalMs =
       room.phase === 'bidding' || room.phase === 'item_sold'
-        ? 250
+        ? 500
         : room.phase === 'lobby'
           ? 1400
           : 3000;
 
     let syncing = false;
     const id = setInterval(() => {
-      if (syncing) return;
+      if (syncing || actionInProgress.current) return;
       syncing = true;
       void syncRoom(room.code, playerId, sessionToken).finally(() => {
         syncing = false;
@@ -219,6 +222,7 @@ export function App() {
   ) => {
     if (!room || !playerId || !sessionToken) return;
     actionVersion.current += 1;
+    actionInProgress.current = true;
     try {
       const res = await postRoomAction<RoomState>({
         action,
@@ -241,6 +245,7 @@ export function App() {
         onErr?.(res.error || 'Action failed.');
       }
     } finally {
+      actionInProgress.current = false;
       actionVersion.current += 1;
     }
   };
