@@ -460,9 +460,8 @@ export function togglePauseState(
   } else {
     room.paused = false;
     const now = Date.now();
-    const countdownMs = room.remainingPausedStartMs ?? 0;
     const ms = room.remainingPausedMs ?? room.config.auctionDurationSec * 1000;
-    room.lotStartsAt = now + countdownMs;
+    room.lotStartsAt = now + 3000;
     room.endsAt = room.lotStartsAt + ms;
     room.remainingPausedMs = null;
     room.remainingPausedStartMs = null;
